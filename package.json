@@ -44,10 +44,10 @@
   "homepage": "https://cleanmail.dev",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/skradical/cleanmail-sdk.git"
+    "url": "git+https://github.com/skyradical/CleanMail-SDK.git"
   },
   "bugs": {
-    "url": "https://cleanmail.dev/docs.html"
+    "url": "https://github.com/skyradical/CleanMail-SDK/issues"
   },
   "scripts": {
     "fetch:spec": "node scripts/fetch-spec.mjs",

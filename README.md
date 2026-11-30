@@ -15,7 +15,7 @@ npm install cleanmail-sdk
 Or use it straight from the repository:
 
 ```bash
-git clone https://github.com/skradical/cleanmail-sdk.git
+git clone https://github.com/skyradical/CleanMail-SDK.git
 cd cleanmail-sdk && npm install && npm run build
 ```
 
