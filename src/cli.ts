@@ -106,8 +106,9 @@ function renderVerify(result: Record<string, unknown>): void {
   out(`${headline}  ${String(result.email ?? '')}`);
   out(`  reason       ${reason}`);
   if (result.details) out(`  details      ${String(result.details)}`);
-  // The API answers a domain with no mail exchangers with the sentinel "0"
-  // rather than an empty value, so show that as "none found".
+  // A domain with no mail exchangers is answered with an empty value. The
+  // "0" check is kept so the CLI also renders the sentinel an older
+  // deployment used to answer with as "none found".
   const mx = result.mxRecord;
   const hasMx = Boolean(mx) && String(mx) !== '0';
   out(`  mail exch.   ${hasMx ? String(mx) : dim('none found')}`);

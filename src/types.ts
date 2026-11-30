@@ -463,10 +463,13 @@ export interface components {
             details?: string | null;
             /** @description The MX host that was used. */
             mxRecord?: string | null;
-            /** @description Every MX host found for the domain. */
-            mxRecords?: string[];
+            /** @description Every MX record found for the domain, with its priority. */
+            mxRecords?: {
+                priority: number;
+                exchange: string;
+            }[];
             /** @description The SMTP response code, when one was received. */
-            responseCode?: string | null;
+            responseCode?: number | null;
             /** @description The domain is on the disposable-domain list. */
             isDisposable?: boolean;
             /** @description The local part is a role address such as info@ or admin@. Starter plan and above. */

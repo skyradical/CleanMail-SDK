@@ -8,7 +8,14 @@
  *      repository
  *   2. a real verification returns exactly the fields the spec documents
  *      (no undocumented fields leaking into the response)
- *   3. the API still refuses a bad key the way the spec says it does
+ *   3. every field the API returns also matches the type the spec declares
+ *      for it, and stays inside the documented numeric bounds
+ *   4. the API still refuses a bad key the way the spec says it does
+ *
+ * Check 3 exists because checks 1 and 2 were not enough: the API published
+ * a risk score of -10 while the spec declared a minimum of 0, and returned
+ * an array of objects where the spec declared an array of strings. Both
+ * passed a field-name check.
  *
  * Run them with:  npm run test:live
  * Set CLEANMAIL_API_KEY to also exercise the paid path.
@@ -40,6 +47,49 @@ function operationsOf(spec) {
 
 function documentedFields() {
   return Object.keys(snapshot.components.schemas.VerifyResult?.properties ?? {});
+}
+
+function typeOf(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
+
+function matchesType(specType, value) {
+  const types = Array.isArray(specType) ? specType : [specType];
+  const actual = typeOf(value);
+  return types.some((type) => {
+    if (type === 'integer') return actual === 'number' && Number.isInteger(value);
+    if (type === 'number') return actual === 'number';
+    return type === actual;
+  });
+}
+
+/**
+ * Every field the API returned must also match the type and the bounds the
+ * published description declares for it. A field the description does not
+ * describe is not checked here - that is the job of the field-name check.
+ */
+function assertMatchesSpec(result) {
+  const properties = snapshot.components.schemas.VerifyResult?.properties ?? {};
+  const problems = [];
+  for (const [key, schema] of Object.entries(properties)) {
+    if (!(key in result)) continue;
+    const value = result[key];
+    if (!matchesType(schema.type, value)) {
+      problems.push(`${key}: documented ${JSON.stringify(schema.type)}, got ${typeOf(value)}`);
+      continue;
+    }
+    if (typeof value === 'number') {
+      if (typeof schema.minimum === 'number' && value < schema.minimum) {
+        problems.push(`${key}: ${value} is below the documented minimum ${schema.minimum}`);
+      }
+      if (typeof schema.maximum === 'number' && value > schema.maximum) {
+        problems.push(`${key}: ${value} is above the documented maximum ${schema.maximum}`);
+      }
+    }
+  }
+  assert.deepEqual(problems, [], `the API broke its own contract: ${problems.join('; ')}`);
 }
 
 test('the live OpenAPI description has not drifted from the snapshot', async (t) => {
@@ -95,6 +145,7 @@ test('a live verification returns only documented fields', async (t) => {
     ['valid', 'invalid', 'risky', 'unknown', 'spam_trap'].includes(String(result.reason)),
     `unexpected reason "${String(result.reason)}"`,
   );
+  assertMatchesSpec(result);
 });
 
 test('a bad API key is refused with 403', async () => {
@@ -122,6 +173,7 @@ test('the paid path returns the documented verification result', async (t) => {
   assert.deepEqual(undocumented, [], `the API returned undocumented fields: ${undocumented.join(', ')}`);
   assert.equal(result.email, SAFE_EMAIL);
   assert.ok(['low', 'medium', 'high'].includes(String(result.riskLevel)));
+  assertMatchesSpec(result);
 });
 
 test('the health and features routes answer', async () => {

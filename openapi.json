@@ -2600,13 +2600,25 @@
           "mxRecords": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "properties": {
+                "priority": {
+                  "type": "integer"
+                },
+                "exchange": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "priority",
+                "exchange"
+              ]
             },
-            "description": "Every MX host found for the domain."
+            "description": "Every MX record found for the domain, with its priority."
           },
           "responseCode": {
             "type": [
-              "string",
+              "integer",
               "null"
             ],
             "description": "The SMTP response code, when one was received."
