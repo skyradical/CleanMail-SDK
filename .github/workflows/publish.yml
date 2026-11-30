@@ -34,30 +34,23 @@ jobs:
       - run: npm test
       - run: npm run test:live
 
-      # Never publish over a version that is already on npm. The first release
-      # was published by hand (it needed an interactive 2FA challenge), so its
-      # tag must not try to publish it a second time.
-      - name: check whether this version already exists
-        id: check
+      # One step, no `if:` conditions. The secrets context is not usable in a
+      # step condition, and a secret that is not set expands to an empty
+      # string - injecting that into NODE_AUTH_TOKEN stops npm falling back
+      # to OIDC. So the token is exported here only when it actually exists.
+      - name: publish to npm
         run: |
           VERSION=$(node -p "require('./package.json').version")
           if npm view "cleanmail-sdk@$VERSION" version >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "cleanmail-sdk@$VERSION is already published - nothing to do"
+            exit 0
           fi
-
-      # Preferred path: npm trusted publishing (OIDC). No long-lived token
-      # exists anywhere - GitHub mints a short-lived credential from the
-      # workflow identity.
-      - name: publish to npm (trusted publishing)
-        if: ${{ steps.check.outputs.exists != 'true' }}
-        run: npm publish --provenance --access public
-
-      # Fallback for the very first publish, before trusted publishing is
-      # configured on npmjs.com: a repository secret named NPM_TOKEN.
-      - name: publish to npm (access token)
-        if: ${{ steps.check.outputs.exists != 'true' && secrets.NPM_TOKEN != '' }}
-        run: npm publish --provenance --access public
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "publishing with an access token"
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+          else
+            echo "publishing with npm trusted publishing (OIDC)"
+          fi
+          npm publish --provenance --access public
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
