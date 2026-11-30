@@ -19,8 +19,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          # npm trusted publishing needs Node 22.14.0 or later
-          node-version: '22.14.0'
+          # npm trusted publishing needs Node 22.14.0 or later; the npm CLI
+          # itself now needs Node 22.22.2 or later, so use Node 24.
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
       # npm trusted publishing needs npm CLI 11.5.1 or later
@@ -33,10 +34,17 @@ jobs:
       - run: npm test
       - run: npm run test:live
 
-      - name: publish to npm
+      # Preferred path: npm trusted publishing (OIDC). No long-lived token
+      # exists anywhere - GitHub mints a short-lived credential from the
+      # workflow identity.
+      - name: publish to npm (trusted publishing)
+        if: ${{ secrets.NPM_TOKEN == '' }}
+        run: npm publish --provenance --access public
+
+      # Fallback for the very first publish, before trusted publishing is
+      # configured on npmjs.com: a repository secret named NPM_TOKEN.
+      - name: publish to npm (access token)
+        if: ${{ secrets.NPM_TOKEN != '' }}
         run: npm publish --provenance --access public
         env:
-          # A repository secret named NPM_TOKEN. If it is not set, the npm CLI
-          # falls back to OIDC (npm trusted publishing) when that is
-          # configured for the package on npmjs.com.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
