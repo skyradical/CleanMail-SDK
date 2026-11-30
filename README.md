@@ -8,11 +8,20 @@ TypeScript SDK and command line client for the [CleanMail](https://cleanmail.dev
 
 ## Install
 
+Straight from the repository - npm builds the package for you, so this works
+without any extra steps:
+
+```bash
+npm install skyradical/CleanMail-SDK
+```
+
+Or from the npm registry:
+
 ```bash
 npm install cleanmail-sdk
 ```
 
-Or use it straight from the repository:
+Or clone it:
 
 ```bash
 git clone https://github.com/skyradical/CleanMail-SDK.git
