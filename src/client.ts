@@ -1,0 +1,345 @@
+import type { operations } from './types.js';
+import { CleanMailError } from './errors.js';
+
+/** The 200 response body of one operation, straight from the published spec. */
+export type Ok<K extends keyof operations> =
+  operations[K] extends { responses: { 200: { content: { 'application/json': infer J } } } }
+    ? J
+    : operations[K] extends { responses: { 200: infer R } }
+      ? R
+      : unknown;
+
+/** The JSON request body of one operation, straight from the published spec. */
+export type Body<K extends keyof operations> =
+  operations[K] extends { requestBody: { content: { 'application/json': infer B } } }
+    ? B
+    : never;
+
+/** How a route authenticates. */
+export type Auth = 'apiKey' | 'session' | 'none';
+
+export interface CleanMailOptions {
+  /** API key (`X-API-Key`). Required by every `/api/*` route except the demo one. */
+  apiKey?: string;
+  /** Session token (`X-Session-Token`). Required by `/auth/me`. */
+  sessionToken?: string;
+  /** Base URL of the API. Defaults to `https://cleanmail.dev`. */
+  baseUrl?: string;
+  /** Request timeout in milliseconds. Defaults to 30000. */
+  timeout?: number;
+  /** Extra headers sent with every request. */
+  headers?: Record<string, string>;
+  /** Injectable fetch implementation, for tests. */
+  fetch?: typeof globalThis.fetch;
+  /** User agent sent with every request. */
+  userAgent?: string;
+}
+
+export interface RequestOptions {
+  /** Abort the request after this many milliseconds. */
+  timeout?: number;
+  /** Extra headers for this request only. */
+  headers?: Record<string, string>;
+}
+
+interface InternalRequest {
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  path: string;
+  auth: Auth;
+  json?: unknown;
+  form?: FormData;
+  query?: Record<string, string | number | undefined>;
+  /** Return the raw response text instead of parsing JSON. */
+  raw?: boolean;
+}
+
+const DEFAULT_BASE_URL = 'https://cleanmail.dev';
+const DEFAULT_TIMEOUT = 30_000;
+
+/**
+ * A client for the CleanMail email verification API.
+ *
+ * Every method is typed from the published OpenAPI 3.1 description, so a
+ * change in the API that the SDK has not caught up with shows up as a type
+ * error - and the contract test fails the build if the live API drifts.
+ */
+export class CleanMailClient {
+  readonly baseUrl: string;
+  readonly #apiKey?: string;
+  readonly #sessionToken?: string;
+  readonly #timeout: number;
+  readonly #headers: Record<string, string>;
+  readonly #fetch: typeof globalThis.fetch;
+  readonly #userAgent: string;
+
+  constructor(options: CleanMailOptions = {}) {
+    this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+    this.#apiKey = options.apiKey;
+    this.#sessionToken = options.sessionToken;
+    this.#timeout = options.timeout ?? DEFAULT_TIMEOUT;
+    this.#headers = options.headers ?? {};
+    this.#fetch = options.fetch ?? globalThis.fetch;
+    this.#userAgent = options.userAgent ?? 'cleanmail-sdk/0.1.0 (+https://cleanmail.dev)';
+  }
+
+  /** A copy of this client with a different API key. */
+  withApiKey(apiKey: string): CleanMailClient {
+    return new CleanMailClient({
+      apiKey,
+      sessionToken: this.#sessionToken,
+      baseUrl: this.baseUrl,
+      timeout: this.#timeout,
+      headers: this.#headers,
+      fetch: this.#fetch,
+      userAgent: this.#userAgent,
+    });
+  }
+
+  /** A copy of this client with a different session token. */
+  withSessionToken(sessionToken: string): CleanMailClient {
+    return new CleanMailClient({
+      apiKey: this.#apiKey,
+      sessionToken,
+      baseUrl: this.baseUrl,
+      timeout: this.#timeout,
+      headers: this.#headers,
+      fetch: this.#fetch,
+      userAgent: this.#userAgent,
+    });
+  }
+
+  async #request<T>(req: InternalRequest, options: RequestOptions = {}): Promise<T> {
+    const url = new URL(this.baseUrl + req.path);
+    for (const [key, value] of Object.entries(req.query ?? {})) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      'user-agent': this.#userAgent,
+      ...this.#headers,
+      ...(options.headers ?? {}),
+    };
+
+    if (req.auth === 'apiKey') {
+      if (!this.#apiKey) {
+        throw new CleanMailError({
+          status: 401,
+          message: 'This route needs an API key. Pass apiKey to the client or set CLEANMAIL_API_KEY.',
+          code: 'MISSING_API_KEY',
+          request: `${req.method} ${req.path}`,
+        });
+      }
+      headers['x-api-key'] = this.#apiKey;
+    }
+    if (req.auth === 'session') {
+      if (!this.#sessionToken) {
+        throw new CleanMailError({
+          status: 401,
+          message: 'This route needs a session token. Sign in with login() and pass the token to the client.',
+          code: 'MISSING_SESSION_TOKEN',
+          request: `${req.method} ${req.path}`,
+        });
+      }
+      headers['x-session-token'] = this.#sessionToken;
+    }
+
+    let body: BodyInit | undefined;
+    if (req.form) {
+      body = req.form;
+    } else if (req.json !== undefined) {
+      headers['content-type'] = 'application/json';
+      body = JSON.stringify(req.json);
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), options.timeout ?? this.#timeout);
+
+    let response: Response;
+    try {
+      response = await this.#fetch(url, { method: req.method, headers, body, signal: controller.signal });
+    } catch (cause) {
+      const aborted = controller.signal.aborted;
+      throw new CleanMailError({
+        status: 0,
+        message: aborted
+          ? `The request timed out after ${options.timeout ?? this.#timeout}ms: ${req.method} ${req.path}`
+          : `The request failed: ${req.method} ${req.path} (${(cause as Error)?.message ?? 'unknown error'})`,
+        code: aborted ? 'ETIMEDOUT' : 'ENETWORK',
+        request: `${req.method} ${req.path}`,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const text = req.raw ? await response.text() : await response.text();
+
+    if (!response.ok) {
+      let parsed: unknown;
+      let message = `HTTP ${response.status}`;
+      let code: string | undefined;
+      try {
+        parsed = JSON.parse(text);
+        const body = parsed as { error?: string; code?: string; message?: string };
+        message = body.error ?? body.message ?? message;
+        code = body.code;
+      } catch {
+        parsed = text;
+      }
+      throw new CleanMailError({
+        status: response.status,
+        message,
+        code,
+        body: parsed,
+        request: `${req.method} ${req.path}`,
+      });
+    }
+
+    if (req.raw) return text as unknown as T;
+    if (!text) return undefined as unknown as T;
+    return JSON.parse(text) as T;
+  }
+
+  // ---------------------------------------------------------------------
+  // Verification
+  // ---------------------------------------------------------------------
+
+  /** Verify one address with the full check (MX, SPF, DMARC and a live SMTP probe). */
+  async verifyEmail(body: Body<'verifyEmail'>, options?: RequestOptions): Promise<Ok<'verifyEmail'>> {
+    return this.#request({ method: 'POST', path: '/api/verify', auth: 'apiKey', json: body }, options);
+  }
+
+  /** Verify one address with the faster check (no catch-all probe). */
+  async quickVerifyEmail(body: Body<'quickVerifyEmail'>, options?: RequestOptions): Promise<Ok<'quickVerifyEmail'>> {
+    return this.#request({ method: 'POST', path: '/api/verify/quick', auth: 'apiKey', json: body }, options);
+  }
+
+  /** Verify up to 100 addresses in one request. */
+  async verifyBatch(body: Body<'verifyBatch'>, options?: RequestOptions): Promise<Ok<'verifyBatch'>> {
+    return this.#request({ method: 'POST', path: '/api/verify/batch', auth: 'apiKey', json: body }, options);
+  }
+
+  /** Verify one address without an API key. Free and rate limited. */
+  async demoVerifyEmail(body: Body<'demoVerifyEmail'>, options?: RequestOptions): Promise<Ok<'demoVerifyEmail'>> {
+    return this.#request({ method: 'POST', path: '/api/demo/verify', auth: 'none', json: body }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Account, usage and deployment facts
+  // ---------------------------------------------------------------------
+
+  /** Current usage for the API key. */
+  async getUsage(options?: RequestOptions): Promise<Ok<'getUsage'>> {
+    return this.#request({ method: 'GET', path: '/api/usage', auth: 'apiKey' }, options);
+  }
+
+  /** The features this deployment publishes. */
+  async getFeatures(options?: RequestOptions): Promise<Ok<'getFeatures'>> {
+    return this.#request({ method: 'GET', path: '/api/features', auth: 'none' }, options);
+  }
+
+  /** Check whether an API key is valid, and what it may do. */
+  async inspectApiKey(key: string, options?: RequestOptions): Promise<Ok<'inspectApiKey'>> {
+    return this.#request({ method: 'GET', path: `/api/key/${encodeURIComponent(key)}`, auth: 'none' }, options);
+  }
+
+  /** Liveness check. */
+  async health(options?: RequestOptions): Promise<Ok<'health'>> {
+    return this.#request({ method: 'GET', path: '/health', auth: 'none' }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Webhooks
+  // ---------------------------------------------------------------------
+
+  /** List the webhooks registered for this API key. */
+  async listWebhooks(options?: RequestOptions): Promise<Ok<'listWebhooks'>> {
+    return this.#request({ method: 'GET', path: '/api/webhooks', auth: 'apiKey' }, options);
+  }
+
+  /** Register a webhook. */
+  async registerWebhook(body: Body<'registerWebhook'>, options?: RequestOptions): Promise<Ok<'registerWebhook'>> {
+    return this.#request({ method: 'POST', path: '/api/webhooks/register', auth: 'apiKey', json: body }, options);
+  }
+
+  /** Remove a webhook. */
+  async deleteWebhook(id: string | number, options?: RequestOptions): Promise<Ok<'deleteWebhook'>> {
+    return this.#request({ method: 'DELETE', path: `/api/webhooks/${encodeURIComponent(String(id))}`, auth: 'apiKey' }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Batch jobs
+  // ---------------------------------------------------------------------
+
+  /** Upload a CSV of addresses and start a batch job. */
+  async uploadBatch(file: Blob | File | Uint8Array, options?: RequestOptions & { filename?: string }): Promise<Ok<'uploadBatch'>> {
+    const form = new FormData();
+    const isFile = typeof File !== 'undefined' && file instanceof File;
+    const name = options?.filename ?? (isFile ? (file as File).name : 'emails.csv');
+    const blob = file instanceof Blob ? file : new Blob([new Uint8Array(file)], { type: 'text/csv' });
+    form.append('file', blob, name);
+    return this.#request({ method: 'POST', path: '/api/batch/upload', auth: 'apiKey', form }, options);
+  }
+
+  /** Check a batch job. */
+  async getBatchStatus(jobId: string, options?: RequestOptions): Promise<Ok<'getBatchStatus'>> {
+    return this.#request({ method: 'GET', path: `/api/batch/status/${encodeURIComponent(jobId)}`, auth: 'apiKey' }, options);
+  }
+
+  /** List this key's batch jobs. */
+  async getBatchHistory(options?: RequestOptions): Promise<Ok<'getBatchHistory'>> {
+    return this.#request({ method: 'GET', path: '/api/batch/history', auth: 'apiKey' }, options);
+  }
+
+  /** Download the results of a finished batch job as CSV text. */
+  async downloadBatchResults(jobId: string, options?: RequestOptions): Promise<string> {
+    return this.#request<string>(
+      { method: 'GET', path: `/api/batch/download/${encodeURIComponent(jobId)}`, auth: 'apiKey', raw: true },
+      options,
+    );
+  }
+
+  /** Cancel a running batch job. */
+  async cancelBatch(jobId: string, options?: RequestOptions): Promise<Ok<'cancelBatch'>> {
+    return this.#request({ method: 'POST', path: `/api/batch/cancel/${encodeURIComponent(jobId)}`, auth: 'apiKey' }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Accounts
+  // ---------------------------------------------------------------------
+
+  /** Create an account. */
+  async signup(body: Body<'signup'>, options?: RequestOptions): Promise<Ok<'signup'>> {
+    return this.#request({ method: 'POST', path: '/auth/signup', auth: 'none', json: body }, options);
+  }
+
+  /** Confirm an account with the code from the verification email. */
+  async verifyAccount(body: Body<'verifyAccount'>, options?: RequestOptions): Promise<Ok<'verifyAccount'>> {
+    return this.#request({ method: 'POST', path: '/auth/verify', auth: 'none', json: body }, options);
+  }
+
+  /** Sign in and receive a session token. */
+  async login(body: Body<'login'>, options?: RequestOptions): Promise<Ok<'login'>> {
+    return this.#request({ method: 'POST', path: '/auth/login', auth: 'none', json: body }, options);
+  }
+
+  /** Send the confirmation code again. */
+  async resendCode(body: Body<'resendCode'>, options?: RequestOptions): Promise<Ok<'resendCode'>> {
+    return this.#request({ method: 'POST', path: '/auth/resend-code', auth: 'none', json: body }, options);
+  }
+
+  /** Ask for a password reset link. */
+  async forgotPassword(body: Body<'forgotPassword'>, options?: RequestOptions): Promise<Ok<'forgotPassword'>> {
+    return this.#request({ method: 'POST', path: '/auth/forgot-password', auth: 'none', json: body }, options);
+  }
+
+  /** Set a new password with the code from the reset email. */
+  async resetPassword(body: Body<'resetPassword'>, options?: RequestOptions): Promise<Ok<'resetPassword'>> {
+    return this.#request({ method: 'POST', path: '/auth/reset-password', auth: 'none', json: body }, options);
+  }
+
+  /** The signed-in account. */
+  async getMe(options?: RequestOptions): Promise<Ok<'getMe'>> {
+    return this.#request({ method: 'GET', path: '/auth/me', auth: 'session' }, options);
+  }
+}

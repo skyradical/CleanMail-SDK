@@ -1,0 +1,133 @@
+/**
+ * Live contract test: the published API and this SDK must still agree.
+ *
+ * These tests talk to the production API. They are the gate that stops a
+ * stale SDK from shipping:
+ *
+ *   1. the live OpenAPI description has not drifted from the snapshot in this
+ *      repository
+ *   2. a real verification returns exactly the fields the spec documents
+ *      (no undocumented fields leaking into the response)
+ *   3. the API still refuses a bad key the way the spec says it does
+ *
+ * Run them with:  npm run test:live
+ * Set CLEANMAIL_API_KEY to also exercise the paid path.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { CleanMailClient, CleanMailError } from '../dist/index.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const snapshot = JSON.parse(readFileSync(join(here, '..', 'openapi.json'), 'utf8'));
+
+const BASE_URL = process.env.CLEANMAIL_BASE_URL ?? 'https://cleanmail.dev';
+/** A reserved domain - it has no MX, so this never probes a third party's mail server. */
+const SAFE_EMAIL = 'contract-test@example.org';
+const HTTP_METHODS = ['get', 'post', 'patch', 'put', 'delete'];
+
+function operationsOf(spec) {
+  const out = [];
+  for (const [path, item] of Object.entries(spec.paths)) {
+    for (const method of Object.keys(item)) {
+      if (HTTP_METHODS.includes(method)) out.push(`${method.toUpperCase()} ${path}`);
+    }
+  }
+  return out.sort();
+}
+
+function documentedFields() {
+  return Object.keys(snapshot.components.schemas.VerifyResult?.properties ?? {});
+}
+
+test('the live OpenAPI description has not drifted from the snapshot', async (t) => {
+  let live;
+  try {
+    const response = await fetch(`${BASE_URL}/openapi.json`);
+    if (!response.ok) {
+      t.skip(`the live spec is not reachable right now (HTTP ${response.status})`);
+      return;
+    }
+    live = await response.json();
+  } catch (error) {
+    t.skip(`the live spec could not be fetched: ${error.message}`);
+    return;
+  }
+
+  const liveOps = operationsOf(live);
+  const snapshotOps = operationsOf(snapshot);
+  assert.deepEqual(
+    liveOps.filter((op) => !snapshotOps.includes(op)),
+    [],
+    'the live API has operations this SDK does not know about - regenerate the types and the snapshot',
+  );
+  assert.deepEqual(
+    snapshotOps.filter((op) => !liveOps.includes(op)),
+    [],
+    'this SDK documents operations the live API no longer has',
+  );
+});
+
+test('a live verification returns only documented fields', async (t) => {
+  const client = new CleanMailClient({ baseUrl: BASE_URL });
+  let result;
+  try {
+    result = await client.demoVerifyEmail({ email: SAFE_EMAIL });
+  } catch (error) {
+    if (error instanceof CleanMailError && error.status === 429) {
+      t.skip('the demo endpoint is rate limited right now');
+      return;
+    }
+    throw error;
+  }
+
+  const undocumented = Object.keys(result).filter((key) => !documentedFields().includes(key));
+  assert.deepEqual(undocumented, [], `the API returned undocumented fields: ${undocumented.join(', ')}`);
+
+  for (const required of ['success', 'email', 'deliverable', 'reason', 'riskLevel']) {
+    assert.ok(required in result, `the response is missing the required field "${required}"`);
+  }
+  assert.equal(result.email, SAFE_EMAIL);
+  assert.equal(typeof result.deliverable, 'boolean');
+  assert.ok(
+    ['valid', 'invalid', 'risky', 'unknown', 'spam_trap'].includes(String(result.reason)),
+    `unexpected reason "${String(result.reason)}"`,
+  );
+});
+
+test('a bad API key is refused with 403', async () => {
+  const client = new CleanMailClient({ apiKey: 'cm_definitely_not_a_real_key', baseUrl: BASE_URL });
+  await assert.rejects(
+    () => client.getUsage(),
+    (error) => {
+      assert.ok(error instanceof CleanMailError);
+      assert.equal(error.status, 403);
+      assert.equal(error.isAuthError, true);
+      return true;
+    },
+  );
+});
+
+test('the paid path returns the documented verification result', async (t) => {
+  const apiKey = process.env.CLEANMAIL_API_KEY;
+  if (!apiKey) {
+    t.skip('CLEANMAIL_API_KEY is not set - the paid path was not exercised');
+    return;
+  }
+  const client = new CleanMailClient({ apiKey, baseUrl: BASE_URL });
+  const result = await client.verifyEmail({ email: SAFE_EMAIL });
+  const undocumented = Object.keys(result).filter((key) => !documentedFields().includes(key));
+  assert.deepEqual(undocumented, [], `the API returned undocumented fields: ${undocumented.join(', ')}`);
+  assert.equal(result.email, SAFE_EMAIL);
+  assert.ok(['low', 'medium', 'high'].includes(String(result.riskLevel)));
+});
+
+test('the health and features routes answer', async () => {
+  const client = new CleanMailClient({ baseUrl: BASE_URL });
+  const health = await client.health();
+  assert.ok(health.status);
+  const features = await client.getFeatures();
+  assert.ok(Array.isArray(features.features));
+});
