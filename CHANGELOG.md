@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.2 - 2026-11-30
+
+- The version the SDK reports is now generated from `package.json` at build
+  time, and a test asserts the two agree. `0.1.1` shipped with the constant
+  still reading `0.1.0`, so `cleanmail --version` reported the wrong
+  version - the same class of defect as the published description and the
+  API disagreeing, which is what the live contract test exists to catch.
+- The publish workflow no longer uses a step condition. The `secrets`
+  context is not usable there, which made GitHub reject the workflow file
+  outright - the publish job had never run once.
+
 ## 0.1.1 - 2026-11-30
 
 - The OpenAPI snapshot and the generated types are refreshed. `mxRecords` is

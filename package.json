@@ -1,6 +1,6 @@
 {
   "name": "cleanmail-sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "TypeScript SDK and CLI for the CleanMail email verification API",
   "keywords": [
     "cleanmail",
@@ -52,7 +52,10 @@
   "scripts": {
     "fetch:spec": "node scripts/fetch-spec.mjs",
     "generate:types": "openapi-typescript openapi.json -o src/types.ts",
+    "prebuild": "npm run version:file",
+    "version:file": "node scripts/write-version.mjs",
     "build": "npm run generate:types && tsc -p tsconfig.json",
+    "pretypecheck": "npm run version:file",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node test/parity.test.mjs",
     "test:live": "node test/live.test.mjs",

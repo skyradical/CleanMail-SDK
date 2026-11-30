@@ -11,4 +11,4 @@ export type VerifyResult = components['schemas']['VerifyResult'];
 /** The API error body, as documented by the published OpenAPI description. */
 export type ApiError = components['schemas']['Error'];
 
-export const SDK_VERSION = '0.1.0';
+export { SDK_VERSION } from './version.js';

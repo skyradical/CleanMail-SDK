@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { CleanMailClient } from '../dist/index.js';
+import { CleanMailClient, SDK_VERSION } from '../dist/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const spec = JSON.parse(readFileSync(join(here, '..', 'openapi.json'), 'utf8'));
@@ -147,4 +147,9 @@ test('the SDK reports a refused key with the status and the code', async () => {
       return true;
     },
   );
+});
+
+test('the version the SDK reports is the version that was published', () => {
+  const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'));
+  assert.equal(SDK_VERSION, pkg.version);
 });
