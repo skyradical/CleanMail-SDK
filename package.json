@@ -56,6 +56,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node test/parity.test.mjs",
     "test:live": "node test/live.test.mjs",
+    "prepare": "npm run build",
     "prepublishOnly": "npm run build",
     "test:all": "npm run test && npm run test:live",
     "pretest": "npm run build",

@@ -1,0 +1,42 @@
+name: Publish
+
+# Publishing is deliberately tag-driven: nothing is published by pushing to a
+# branch, only by pushing a version tag (v0.1.1, v0.2.0, ...).
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write # npm provenance, and npm trusted publishing (OIDC)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # npm trusted publishing needs Node 22.14.0 or later
+          node-version: '22.14.0'
+          registry-url: 'https://registry.npmjs.org'
+
+      # npm trusted publishing needs npm CLI 11.5.1 or later
+      - run: npm install -g npm@latest
+
+      - run: npm ci
+
+      # never publish a package that does not pass its own tests
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:live
+
+      - name: publish to npm
+        run: npm publish --provenance --access public
+        env:
+          # A repository secret named NPM_TOKEN. If it is not set, the npm CLI
+          # falls back to OIDC (npm trusted publishing) when that is
+          # configured for the package on npmjs.com.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
