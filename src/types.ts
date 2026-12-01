@@ -56,7 +56,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Verify up to 100 addresses in one request
+         * Verify up to 500 addresses in one request
          * @description With `options.webhookId` the batch runs in the background and the response returns immediately with a batch id. Without it the request waits and returns a summary.
          */
         post: operations["verifyBatch"];

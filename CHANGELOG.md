@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.3 - 2026-12-01
+
+- The published description said the batch endpoint accepted "up to 100
+  addresses in one request" and declared `maxItems: 100`. The real inline
+  limit is **500** (a CSV upload takes 5,000 rows), so a developer reading
+  the types would send 500 addresses and get a `400 BATCH_TOO_LARGE`. The
+  generator was the source of truth and was wrong; it is fixed, the
+  description was regenerated, and the types now say 500.
+- The README now says what the API does, carries the disposable-domain and
+  free-provider counts, and states that catch-all detection is plan-gated
+  (Pro and Business on `/api/verify`, always on batch) instead of leaving a
+  reader to assume it runs on every plan.
+- The README notes that webhook registrations are held per API worker and are
+  lost on restart. The webhooks fire, but the registration does not survive a
+  restart or reach the other workers.
+
 ## 0.1.2 - 2026-11-30
 
 - The version the SDK reports is now generated from `package.json` at build

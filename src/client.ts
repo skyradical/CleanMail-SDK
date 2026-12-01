@@ -214,7 +214,7 @@ export class CleanMailClient {
     return this.#request({ method: 'POST', path: '/api/verify/quick', auth: 'apiKey', json: body }, options);
   }
 
-  /** Verify up to 100 addresses in one request. */
+  /** Verify up to 500 addresses in one request. */
   async verifyBatch(body: Body<'verifyBatch'>, options?: RequestOptions): Promise<Ok<'verifyBatch'>> {
     return this.#request({ method: 'POST', path: '/api/verify/batch', auth: 'apiKey', json: body }, options);
   }

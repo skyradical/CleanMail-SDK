@@ -2,6 +2,23 @@
 
 TypeScript SDK and command line client for the [CleanMail](https://cleanmail.dev) email verification API.
 
+[![npm version](https://img.shields.io/npm/v/cleanmail-sdk)](https://www.npmjs.com/package/cleanmail-sdk)
+[![license](https://img.shields.io/npm/l/cleanmail-sdk)](https://github.com/skyradical/CleanMail-SDK/blob/main/LICENSE)
+[![CI](https://github.com/skyradical/CleanMail-SDK/actions/workflows/ci.yml/badge.svg)](https://github.com/skyradical/CleanMail-SDK/actions/workflows/ci.yml)
+
+**CleanMail** answers one question: is this address deliverable? It looks up the domain's
+mail exchangers and opens an SMTP connection to read the reply code.
+
+**It never sends an email to the mailbox.** It connects and listens.
+
+- MX lookup + SMTP handshake - no mail is delivered
+- Detects **76** disposable domains, **49** role prefixes, **50** free providers and **8** known spam traps
+- Risk score from 0 to 100
+- **Free plan: 50 verifications/day**, no credit card, the key comes back with the signup response. New accounts start on Starter (300/day), which is currently free until further notice.
+- A free browser validator, no signup: **[cleanmail.dev/email-validator.html](https://cleanmail.dev/email-validator.html)**
+
+## Why this SDK
+
 - **Zero runtime dependencies** - it uses the platform `fetch`.
 - **Typed from the published OpenAPI 3.1 description** - every method's request and response type comes from `openapi.json`, not from hand-written guesses.
 - **Contract tested against production** - the test suite checks the live API against this SDK in both directions, so a stale SDK cannot ship.
@@ -48,10 +65,10 @@ console.log(result.riskLevel);    // low | medium | high
 ### Batch verification
 
 ```ts
-// up to 100 addresses in one request
+// up to 500 addresses in one request
 const quick = await cleanmail.verifyBatch({ emails: ['a@example.com', 'b@example.com'] });
 
-// or a CSV of any size as a background job
+// or a CSV of up to 5,000 rows as a background job
 const job = await cleanmail.uploadBatch(csvBytes, { filename: 'emails.csv' });
 const status = await cleanmail.getBatchStatus(job.jobId!);
 if (status.status === 'completed') {
@@ -59,12 +76,22 @@ if (status.status === 'completed') {
 }
 ```
 
+### Catch-all detection
+
+Catch-all probing is **plan-gated**: it runs on `POST /api/verify` for the **Pro** and
+**Business** plans, and it always runs on batch verification. It does not run on
+`/api/verify/quick` or on the free demo endpoint.
+
 ### Webhooks
 
 ```ts
 await cleanmail.registerWebhook({ url: 'https://your-app.example/cleanmail' });
 const { webhooks } = await cleanmail.listWebhooks();
 ```
+
+> Registrations are currently held per API worker and are lost when the service restarts.
+> Register the webhook again after a restart, and check the delivery logs if a callback
+> does not arrive.
 
 ### Errors
 
@@ -103,8 +130,11 @@ The API key is read from `--key`, then `CLEANMAIL_API_KEY`, then `~/.cleanmail/c
 | Starter | 300 | 8/s, burst 20 |
 | Pro | 1,500 | 12/s, burst 40 |
 | Business | 5,000 | 80/s, burst 200 |
+| Enterprise | 20,000 | — |
 
-New accounts start on the Starter plan. Requesting a plan change is a one-liner with the API - see [the docs](https://cleanmail.dev/docs.html).
+Rate limits are the aggregate across the four API workers. New accounts start on the
+Starter plan, which is currently free until further notice. Requesting a plan change is a
+one-liner with the API - see [the docs](https://cleanmail.dev/docs.html).
 
 ## How this stays in sync with the API
 
@@ -112,7 +142,7 @@ New accounts start on the Starter plan. Requesting a plan change is a one-liner 
 
 1. calls every client method against a recording `fetch` and compares the calls with the documented operations, in **both directions** - nothing missing, nothing invented;
 2. fetches the **live** description and fails if it has drifted from the snapshot;
-3. makes a real verification and fails if the API returns a field the spec does not document;
+3. makes a real verification and fails if the API returns a field the spec does not document, or a value outside the range the spec documents;
 4. checks that a bad key is still refused with `403`.
 
 ```bash
