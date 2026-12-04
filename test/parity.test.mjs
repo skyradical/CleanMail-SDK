@@ -175,3 +175,28 @@ test('the version the SDK reports is the version that was published', () => {
   const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'));
   assert.equal(SDK_VERSION, pkg.version);
 });
+
+test('the README names every reason the API can answer with', () => {
+  // The README showed the reasons in a comment next to `result.reason`, and
+  // that list was written by hand: it left out 'disposable', 'busy' and
+  // 'error', which the API really does answer with. The published
+  // description carries the list as an enum, so the README is checked
+  // against it - otherwise a reader is left guessing what else can come
+  // back.
+  //
+  // The check looks at the line that documents `result.reason` and not the
+  // whole file: 'disposable', 'busy' and 'error' all appear elsewhere in
+  // the README for other reasons, so a whole-file search would pass even
+  // when the list itself is stale.
+  const reasons = spec.components.schemas.VerifyResult?.properties?.reason?.enum;
+  assert.ok(Array.isArray(reasons), 'the description must publish the reason enum');
+
+  const readme = readFileSync(join(here, '..', 'README.md'), 'utf8');
+  const line = readme
+    .split('\n')
+    .find((l) => l.includes('result.reason') && l.includes('//'));
+  assert.ok(line, 'the README must document result.reason');
+
+  const missing = reasons.filter((r) => !line.includes(r));
+  assert.deepEqual(missing, [], `the README does not name these reasons: ${missing.join(', ')}`);
+});

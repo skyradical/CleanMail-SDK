@@ -727,15 +727,18 @@ export interface components {
             /** @description True when the mailbox accepted a connection during the SMTP check. */
             deliverable: boolean;
             /**
-             * @description Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox - ask again after retryAfterSeconds. 'unknown' means we got no answer at all. A 'busy' or 'unknown' check is not charged: you only pay for answers.
-             * @example valid
+             * @description Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'risky' means the mailbox exists but the signals around it are poor. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers.
+             * @example busy
+             * @example disposable
+             * @example error
              * @example invalid
              * @example risky
-             * @example unknown
-             * @example busy
              * @example spam_trap
+             * @example unknown
+             * @example valid
+             * @enum {string}
              */
-            reason: string;
+            reason: "busy" | "disposable" | "error" | "invalid" | "risky" | "spam_trap" | "unknown" | "valid";
             /** @description Human readable detail about the outcome. */
             details?: string | null;
             /** @description The MX host that was used. */

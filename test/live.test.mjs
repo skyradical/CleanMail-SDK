@@ -88,6 +88,14 @@ function assertMatchesSpec(result) {
         problems.push(`${key}: ${value} is above the documented maximum ${schema.maximum}`);
       }
     }
+    // An enum is a promise, so it is checked like one. The published
+    // description now declares `reason` as an enum of the reasons the
+    // service really answers with, and a value outside it is a documented
+    // contract the API broke - which a type check alone cannot see, because
+    // every value of a string field has the same type.
+    if (Array.isArray(schema.enum) && !schema.enum.includes(value)) {
+      problems.push(`${key}: ${JSON.stringify(value)} is not one of the published ${JSON.stringify(schema.enum)}`);
+    }
   }
   assert.deepEqual(problems, [], `the API broke its own contract: ${problems.join('; ')}`);
 }

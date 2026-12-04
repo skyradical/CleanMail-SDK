@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.4 - 2026-12-04
+
+- **`reason` is now a closed set of eight values, not a free string.** The
+  published description carried the reasons as *examples*, and the examples
+  were wrong in both directions: they left out `disposable` and `error`,
+  which the API really does answer with, and an example is not a promise.
+  The description now declares an enum, and the types generated from it are
+  `reason: "busy" | "disposable" | "error" | "invalid" | "risky" | "spam_trap" | "unknown" | "valid"`.
+  **This is a breaking change for TypeScript callers** who assigned a
+  `string` to a `reason` field - widen it (`string`) or narrow it with the
+  exported union.
+- The SDK's OpenAPI snapshot is refreshed from the live description, and the
+  live contract test now checks that a returned `reason` is one of the
+  published values. A type check alone cannot catch this: every value of a
+  string field has the same type.
+- The README listed the reasons by hand, with the same three omissions. It
+  is now checked against the published description, so it cannot drift again.
+
 ## 0.1.3 - 2026-12-01
 
 - The published description said the batch endpoint accepted "up to 100

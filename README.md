@@ -55,7 +55,7 @@ const cleanmail = new CleanMailClient({ apiKey: process.env.CLEANMAIL_API_KEY! }
 const result = await cleanmail.verifyEmail({ email: 'user@example.com' });
 
 console.log(result.deliverable);  // true | false
-console.log(result.reason);       // valid | invalid | risky | unknown | spam_trap
+console.log(result.reason);       // valid | invalid | risky | disposable | spam_trap | busy | unknown | error
 console.log(result.mxRecord);     // the mail exchanger, or null
 console.log(result.riskLevel);    // low | medium | high
 ```
