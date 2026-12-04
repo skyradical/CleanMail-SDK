@@ -229,6 +229,24 @@ export class CleanMailClient {
   }
 
   // ---------------------------------------------------------------------
+  // Model Context Protocol
+  // ---------------------------------------------------------------------
+
+  /**
+   * Call CleanMail through the Model Context Protocol (JSON-RPC 2.0).
+   *
+   * Send `initialize` first, then `tools/list` to see the tools, then
+   * `tools/call` to use one. The tools are `verify_email` (one address) and
+   * `check_domain` (the mail setup of a domain - DNS only).
+   *
+   * A verification through this route is the same check as `verifyEmail`:
+   * the same rate limit, the same daily allowance and the same accounting.
+   */
+  async mcpCall(body: Body<'mcpCall'>, options?: RequestOptions): Promise<Ok<'mcpCall'>> {
+    return this.#request({ method: 'POST', path: '/mcp', auth: 'apiKey', json: body }, options);
+  }
+
+  // ---------------------------------------------------------------------
   // Account, usage and deployment facts
   // ---------------------------------------------------------------------
 

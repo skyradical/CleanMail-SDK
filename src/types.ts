@@ -4,6 +4,34 @@
  */
 
 export interface paths {
+    "/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server-to-client stream is not offered
+         * @description The Model Context Protocol's Streamable HTTP transport lets a client open a GET stream to receive messages from the server. This server is stateless: it never sends messages to the client, so it offers no stream and this route answers 405 with a JSON-RPC error that says so. Use POST /mcp.
+         */
+        get: operations["mcpStream"];
+        put?: never;
+        /**
+         * Call CleanMail through the Model Context Protocol
+         * @description One endpoint that speaks JSON-RPC 2.0, the transport the Model Context Protocol uses. An agent connects, sends `initialize`, then `tools/list` to see the tools, then `tools/call` to use one.
+         *
+         *     The tools are `verify_email` (check one address) and `check_domain` (the mail setup of a domain - DNS only, no address). A verification goes through the same path as POST /api/verify: the same rate limit, the same daily allowance and the same accounting. An MCP call is not a cheaper way into the service.
+         *
+         *     The API key goes in the `X-API-Key` header, or as `Authorization: Bearer <key>`.
+         */
+        post: operations["mcpCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/verify": {
         parameters: {
             query?: never;
@@ -724,10 +752,11 @@ export interface components {
              * @description The address that was checked.
              */
             email: string;
-            /** @description True when the mailbox accepted a connection during the SMTP check. */
+            /** @description True when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - for those, reason is 'accepted' and existenceConfirmed is false. */
             deliverable: boolean;
             /**
-             * @description Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'risky' means the mailbox exists but the signals around it are poor. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers.
+             * @description Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'accepted' means the mail server took the recipient but would not tell us whether the mailbox exists - either the domain accepts every mailbox (catch-all) or the provider answers 250 for every recipient, which Yahoo and AOL do on purpose. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'risky' means the mailbox exists but the signals around it are poor. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers.
+             * @example accepted
              * @example busy
              * @example disposable
              * @example error
@@ -738,7 +767,7 @@ export interface components {
              * @example valid
              * @enum {string}
              */
-            reason: "busy" | "disposable" | "error" | "invalid" | "risky" | "spam_trap" | "unknown" | "valid";
+            reason: "accepted" | "busy" | "disposable" | "error" | "invalid" | "risky" | "spam_trap" | "unknown" | "valid";
             /** @description Human readable detail about the outcome. */
             details?: string | null;
             /** @description The MX host that was used. */
@@ -750,6 +779,10 @@ export interface components {
             }[];
             /** @description The SMTP response code, when one was received. */
             responseCode?: number | null;
+            /** @description True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or the domain has no mail server at all. False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap'). */
+            existenceConfirmed?: boolean;
+            /** @description The mail server that answered. */
+            exchanger?: string | null;
             /** @description How many seconds to wait before asking again. Only present when the reason is 'busy'. */
             retryAfterSeconds?: number | null;
             /** @description The domain is on the disposable-domain list. */
@@ -798,6 +831,101 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    mcpStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This server offers no server-to-client stream. Use POST /mcp. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mcpCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    jsonrpc: "2.0";
+                    id?: number | string | null;
+                    /**
+                     * @example initialize
+                     * @example tools/list
+                     * @example tools/call
+                     */
+                    method: string;
+                    params?: Record<string, never>;
+                };
+            };
+        };
+        responses: {
+            /** @description The JSON-RPC response. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        jsonrpc?: string;
+                        id?: number | string | null;
+                        result?: Record<string, never>;
+                    };
+                };
+            };
+            /** @description The body was not a JSON-RPC message. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No API key was sent. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The key is not valid, the account has not verified its email address, or the origin is not allowed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited, or the daily allowance is used up. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     verifyEmail: {
         parameters: {
             query?: never;

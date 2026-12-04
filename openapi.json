@@ -28,6 +28,10 @@
       "description": "Check one address or a batch of them."
     },
     {
+      "name": "MCP",
+      "description": "The Model Context Protocol: one JSON-RPC endpoint an agent connects to."
+    },
+    {
       "name": "Batch",
       "description": "Upload a CSV and collect the results."
     },
@@ -49,6 +53,153 @@
     }
   ],
   "paths": {
+    "/mcp": {
+      "post": {
+        "tags": [
+          "MCP"
+        ],
+        "summary": "Call CleanMail through the Model Context Protocol",
+        "description": "One endpoint that speaks JSON-RPC 2.0, the transport the Model Context Protocol uses. An agent connects, sends `initialize`, then `tools/list` to see the tools, then `tools/call` to use one.\n\nThe tools are `verify_email` (check one address) and `check_domain` (the mail setup of a domain - DNS only, no address). A verification goes through the same path as POST /api/verify: the same rate limit, the same daily allowance and the same accounting. An MCP call is not a cheaper way into the service.\n\nThe API key goes in the `X-API-Key` header, or as `Authorization: Bearer <key>`.",
+        "operationId": "mcpCall",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "jsonrpc": {
+                    "type": "string",
+                    "enum": [
+                      "2.0"
+                    ]
+                  },
+                  "id": {
+                    "type": [
+                      "integer",
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "examples": [
+                      "initialize",
+                      "tools/list",
+                      "tools/call"
+                    ]
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "jsonrpc",
+                  "method"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The JSON-RPC response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jsonrpc": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": [
+                        "integer",
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "result": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body was not a JSON-RPC message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No API key was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key is not valid, the account has not verified its email address, or the origin is not allowed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited, or the daily allowance is used up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "MCP"
+        ],
+        "summary": "The server-to-client stream is not offered",
+        "description": "The Model Context Protocol's Streamable HTTP transport lets a client open a GET stream to receive messages from the server. This server is stateless: it never sends messages to the client, so it offers no stream and this route answers 405 with a JSON-RPC error that says so. Use POST /mcp.",
+        "operationId": "mcpStream",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "405": {
+            "description": "This server offers no server-to-client stream. Use POST /mcp.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/verify": {
       "post": {
         "tags": [
@@ -4136,11 +4287,12 @@
           },
           "deliverable": {
             "type": "boolean",
-            "description": "True when the mailbox accepted a connection during the SMTP check."
+            "description": "True when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - for those, reason is 'accepted' and existenceConfirmed is false."
           },
           "reason": {
             "type": "string",
             "enum": [
+              "accepted",
               "busy",
               "disposable",
               "error",
@@ -4151,6 +4303,7 @@
               "valid"
             ],
             "examples": [
+              "accepted",
               "busy",
               "disposable",
               "error",
@@ -4160,7 +4313,7 @@
               "unknown",
               "valid"
             ],
-            "description": "Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'risky' means the mailbox exists but the signals around it are poor. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers."
+            "description": "Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'accepted' means the mail server took the recipient but would not tell us whether the mailbox exists - either the domain accepts every mailbox (catch-all) or the provider answers 250 for every recipient, which Yahoo and AOL do on purpose. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'risky' means the mailbox exists but the signals around it are poor. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers."
           },
           "details": {
             "type": [
@@ -4201,6 +4354,17 @@
               "null"
             ],
             "description": "The SMTP response code, when one was received."
+          },
+          "existenceConfirmed": {
+            "type": "boolean",
+            "description": "True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or the domain has no mail server at all. False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap')."
+          },
+          "exchanger": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The mail server that answered."
           },
           "retryAfterSeconds": {
             "type": [

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.5 - 2026-12-04
+
+- **The API no longer claims a mailbox exists when the mail server never
+  said so.** Yahoo, AOL and (sometimes) Microsoft answer `250 recipient ok`
+  for every recipient, on purpose - a provider that tells a stranger which
+  of its mailboxes are real hands out an address list. For those, the API
+  now answers `reason: 'accepted'` with a new `existenceConfirmed: false`
+  field: the provider took the recipient, and the mailbox was never
+  confirmed. `deliverable` is still `true` (the server really did accept the
+  recipient), the risk score rises, and nothing about billing or latency
+  changes. Gmail is not affected - it answers `550` for a mailbox that
+  cannot exist, which is a fact.
+- `reason` is now a **nine-value** set: `"accepted" | "busy" | "disposable" |
+  "error" | "invalid" | "risky" | "spam_trap" | "unknown" | "valid"`.
+- Two new fields on every verification result: `existenceConfirmed` (did the
+  answer settle whether the mailbox exists?) and `exchanger` (the mail server
+  that answered).
+- The SDK can now speak the **Model Context Protocol**: `mcpCall()` posts a
+  JSON-RPC 2.0 message to `/mcp` - `initialize`, `tools/list`, `tools/call`.
+  The tools are `verify_email` and `check_domain`, and a verification
+  through them is the same check as `verifyEmail`, with the same rate limit
+  and the same accounting.
+- The SDK's OpenAPI snapshot is refreshed from the live description.
+
 ## 0.1.4 - 2026-12-04
 
 - **`reason` is now a closed set of eight values, not a free string.** The

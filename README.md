@@ -55,12 +55,12 @@ const cleanmail = new CleanMailClient({ apiKey: process.env.CLEANMAIL_API_KEY! }
 const result = await cleanmail.verifyEmail({ email: 'user@example.com' });
 
 console.log(result.deliverable);  // true | false
-console.log(result.reason);       // valid | invalid | risky | disposable | spam_trap | busy | unknown | error
+console.log(result.reason);       // valid | invalid | accepted | risky | disposable | spam_trap | busy | unknown | error
 console.log(result.mxRecord);     // the mail exchanger, or null
 console.log(result.riskLevel);    // low | medium | high
 ```
 
-`deliverable` is true when the mailbox accepted a connection during the SMTP check. A local part that looks like a known probe address (`test@`, `spam@`, `bulk@`, ...) is reported as `reason: 'spam_trap'` with a risk score of 100, and the domain facts are still reported.
+`deliverable` is true when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - Yahoo, AOL and (sometimes) Microsoft do this on purpose, so a stranger cannot learn which of their mailboxes are real. For those, the answer is `reason: 'accepted'` with `existenceConfirmed: false`: the provider took the recipient, and the mailbox was never confirmed. A local part that looks like a known probe address (`test@`, `spam@`, `bulk@`, ...) is reported as `reason: 'spam_trap'` with a risk score of 100, and the domain facts are still reported.
 
 ### Batch verification
 

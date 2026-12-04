@@ -28,7 +28,15 @@ const HTTP_METHODS = ['get', 'post', 'patch', 'put', 'delete'];
  * Paddle's webhook is called by Paddle, with a signature the SDK cannot
  * produce, so a method for it would be a method that cannot work.
  */
-const NOT_CALLABLE = new Set(['POST /api/billing/webhook']);
+const NOT_CALLABLE = new Set([
+  // Paddle's webhook is called by Paddle, with a signature the SDK cannot
+  // produce, so a method for it would be a method that cannot work.
+  'POST /api/billing/webhook',
+  // GET /mcp opens the server-to-client stream of the Model Context
+  // Protocol. This server is stateless and offers no stream: the route
+  // always answers 405. A method for it would be a method that cannot work.
+  'GET /mcp',
+]);
 
 /** Every operation the spec documents, as `METHOD /path`. */
 function specOperations() {
@@ -102,6 +110,12 @@ test('the client calls every documented operation, and only documented ones', as
   await client.deleteBatchJobs();
   await client.getBillingSubscription();
   await client.getBillingPortal();
+  await client.mcpCall({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: { protocolVersion: '2025-06-18' },
+  });
 
   const documented = specOperations();
   const matchers = documented.map((entry) => {
