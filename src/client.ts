@@ -25,7 +25,7 @@ export interface CleanMailOptions {
   sessionToken?: string;
   /** Base URL of the API. Defaults to `https://cleanmail.dev`. */
   baseUrl?: string;
-  /** Request timeout in milliseconds. Defaults to 30000. */
+  /** Request timeout in milliseconds. Defaults to 60000. */
   timeout?: number;
   /** Extra headers sent with every request. */
   headers?: Record<string, string>;
@@ -54,7 +54,11 @@ interface InternalRequest {
 }
 
 const DEFAULT_BASE_URL = 'https://cleanmail.dev';
-const DEFAULT_TIMEOUT = 30_000;
+// A check waits for a slot in the global ceiling before it is answered, and
+// the slot wait is longer than the SMTP conversation itself. Thirty seconds
+// was short enough to cut off a request that the server was about to
+// answer.
+const DEFAULT_TIMEOUT = 60_000;
 
 /**
  * A client for the CleanMail email verification API.
@@ -304,6 +308,20 @@ export class CleanMailClient {
     return this.#request({ method: 'POST', path: `/api/batch/cancel/${encodeURIComponent(jobId)}`, auth: 'apiKey' }, options);
   }
 
+  /**
+   * Delete one finished batch job, with every file it owns.
+   *
+   * A job that is still running is refused - cancel it first.
+   */
+  async deleteBatchJob(jobId: string, options?: RequestOptions): Promise<Ok<'deleteBatchJob'>> {
+    return this.#request({ method: 'DELETE', path: `/api/batch/jobs/${encodeURIComponent(jobId)}`, auth: 'apiKey' }, options);
+  }
+
+  /** Delete every finished batch job of this key. Running jobs are left alone. */
+  async deleteBatchJobs(options?: RequestOptions): Promise<Ok<'deleteBatchJobs'>> {
+    return this.#request({ method: 'DELETE', path: '/api/batch/jobs', auth: 'apiKey' }, options);
+  }
+
   // ---------------------------------------------------------------------
   // Accounts
   // ---------------------------------------------------------------------
@@ -341,5 +359,64 @@ export class CleanMailClient {
   /** The signed-in account. */
   async getMe(options?: RequestOptions): Promise<Ok<'getMe'>> {
     return this.#request({ method: 'GET', path: '/auth/me', auth: 'session' }, options);
+  }
+
+  /** The API key of the signed-in account. */
+  async getApiKey(options?: RequestOptions): Promise<Ok<'getApiKey'>> {
+    return this.#request({ method: 'GET', path: '/auth/api-key', auth: 'session' }, options);
+  }
+
+  /** Everything the account holds, as a portable export. */
+  async exportAccount(options?: RequestOptions): Promise<Ok<'exportAccount'>> {
+    return this.#request({ method: 'GET', path: '/auth/export', auth: 'session' }, options);
+  }
+
+  /** Change the email address of the account. A confirmation code is sent. */
+  async startProfileUpdate(body: Body<'startProfileUpdate'>, options?: RequestOptions): Promise<Ok<'startProfileUpdate'>> {
+    return this.#request({ method: 'PUT', path: '/auth/profile', auth: 'session', json: body }, options);
+  }
+
+  /** Confirm the new email address with the code from the confirmation email. */
+  async confirmProfileUpdate(body: Body<'confirmProfileUpdate'>, options?: RequestOptions): Promise<Ok<'confirmProfileUpdate'>> {
+    return this.#request({ method: 'POST', path: '/auth/profile/confirm', auth: 'session', json: body }, options);
+  }
+
+  /** Change the password of the signed-in account. */
+  async changePassword(body: Body<'changePassword'>, options?: RequestOptions): Promise<Ok<'changePassword'>> {
+    return this.#request({ method: 'POST', path: '/auth/change-password', auth: 'session', json: body }, options);
+  }
+
+  /** Send the API key again to the account's address. */
+  async resendApiKey(body: Body<'resendApiKey'>, options?: RequestOptions): Promise<Ok<'resendApiKey'>> {
+    return this.#request({ method: 'POST', path: '/auth/resend-key', auth: 'session', json: body }, options);
+  }
+
+  /** Replace the API key. The old key stops working at once. */
+  async rotateApiKey(body: Body<'rotateApiKey'>, options?: RequestOptions): Promise<Ok<'rotateApiKey'>> {
+    return this.#request({ method: 'POST', path: '/auth/rotate-key', auth: 'session', json: body }, options);
+  }
+
+  /** Delete the account and everything it holds. */
+  async deleteAccount(options?: RequestOptions): Promise<Ok<'deleteAccount'>> {
+    return this.#request({ method: 'DELETE', path: '/auth/account', auth: 'session' }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Billing
+  // ---------------------------------------------------------------------
+
+  /** The subscription of the signed-in account. */
+  async getBillingSubscription(options?: RequestOptions): Promise<Ok<'getBillingSubscription'>> {
+    return this.#request({ method: 'GET', path: '/api/billing/subscription', auth: 'session' }, options);
+  }
+
+  /**
+   * A customer-portal session, with the links to manage the subscription.
+   *
+   * Fails closed: there is no token-free fallback URL, so the links only
+   * exist when the billing provider could be reached.
+   */
+  async getBillingPortal(options?: RequestOptions): Promise<Ok<'getBillingPortal'>> {
+    return this.#request({ method: 'GET', path: '/api/billing/portal', auth: 'session' }, options);
   }
 }

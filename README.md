@@ -109,6 +109,66 @@ try {
 }
 ```
 
+### When the answer is 'busy'
+
+A mail server can ask us to come back later: `421`, `450`, `451` and `452`
+mean the server was busy, not that the mailbox is bad. The answer then says
+`reason: 'busy'`, and the server tells you how long to wait.
+
+```json
+{
+  "reason": "busy",
+  "responseCode": 451,
+  "retryAfterSeconds": 30,
+  "details": "The mail server asked us to come back later."
+}
+```
+
+A `busy` answer is not charged - you only pay for answers. The check is
+retried once by the service; if the server is still busy, ask again after
+`retryAfterSeconds`.
+
+The response headers say the same thing in numbers:
+
+| Header | What it means |
+| --- | --- |
+| `X-RateLimit-Limit` | the daily allowance of the plan |
+| `X-RateLimit-Remaining` | how much of it is left |
+| `X-Cost` | `1` for an answer, `0` when the server did not answer |
+| `Retry-After` | seconds to wait, on a `busy` answer and on a `429` |
+
+### Accounts, keys and billing
+
+```ts
+await cleanmail.getApiKey();              // the key of the signed-in account
+await cleanmail.exportAccount();          // everything the account holds
+await cleanmail.rotateApiKey({});         // replace the key; the old one stops
+await cleanmail.resendApiKey({});         // send the key to the account's address
+await cleanmail.startProfileUpdate({ email: 'new@example.com' });
+await cleanmail.confirmProfileUpdate({ code: '123456' });
+await cleanmail.changePassword({ currentPassword: '...', newPassword: '...' });
+await cleanmail.getBillingSubscription();
+await cleanmail.getBillingPortal();       // the links to manage the subscription
+await cleanmail.deleteAccount();
+```
+
+### Batch jobs
+
+```ts
+const job = await cleanmail.uploadBatch(csvBytes, { filename: 'emails.csv' });
+await cleanmail.getBatchStatus(job.jobId);
+await cleanmail.getBatchHistory();
+await cleanmail.downloadBatchResults(job.jobId);
+await cleanmail.cancelBatch(job.jobId);
+await cleanmail.deleteBatchJob(job.jobId);
+await cleanmail.deleteBatchJobs();
+```
+
+A batch that could not finish every address ends as `partial`, with the
+number of addresses that were still waiting in `queued` and the reason in
+`stop_detail`. The addresses that were checked are real answers and can be
+downloaded.
+
 ## Command line
 
 ```bash

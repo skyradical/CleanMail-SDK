@@ -23,12 +23,22 @@ const spec = JSON.parse(readFileSync(join(here, '..', 'openapi.json'), 'utf8'));
 
 const HTTP_METHODS = ['get', 'post', 'patch', 'put', 'delete'];
 
+/**
+ * The operations a developer calls. One documented operation is not one:
+ * Paddle's webhook is called by Paddle, with a signature the SDK cannot
+ * produce, so a method for it would be a method that cannot work.
+ */
+const NOT_CALLABLE = new Set(['POST /api/billing/webhook']);
+
 /** Every operation the spec documents, as `METHOD /path`. */
 function specOperations() {
   const out = [];
   for (const [path, item] of Object.entries(spec.paths)) {
     for (const method of Object.keys(item)) {
-      if (HTTP_METHODS.includes(method)) out.push(`${method.toUpperCase()} ${path}`);
+      if (!HTTP_METHODS.includes(method)) continue;
+      const entry = `${method.toUpperCase()} ${path}`;
+      if (NOT_CALLABLE.has(entry)) continue;
+      out.push(entry);
     }
   }
   return out.sort();
@@ -80,6 +90,18 @@ test('the client calls every documented operation, and only documented ones', as
   await client.forgotPassword({ email: 'a@example.org' });
   await client.resetPassword({ email: 'a@example.org', code: '123456', password: 'y'.repeat(12) });
   await client.getMe();
+  await client.getApiKey();
+  await client.exportAccount();
+  await client.startProfileUpdate({ email: 'a@example.org' });
+  await client.confirmProfileUpdate({ code: '123456' });
+  await client.changePassword({ currentPassword: 'x'.repeat(12), newPassword: 'y'.repeat(12) });
+  await client.resendApiKey({});
+  await client.rotateApiKey({});
+  await client.deleteAccount();
+  await client.deleteBatchJob('job-1');
+  await client.deleteBatchJobs();
+  await client.getBillingSubscription();
+  await client.getBillingPortal();
 
   const documented = specOperations();
   const matchers = documented.map((entry) => {
