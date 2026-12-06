@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.skyradical/cleanmail",
+  "title": "CleanMail",
+  "description": "Verify email deliverability and domain risk (MX, SPF, DMARC) with the CleanMail API.",
+  "repository": {
+    "url": "https://github.com/skyradical/CleanMail-SDK",
+    "source": "github"
+  },
+  "version": "0.1.6",
+  "websiteUrl": "https://cleanmail.dev",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://cleanmail.dev/mcp",
+      "headers": [
+        {
+          "name": "X-API-Key",
+          "description": "Your CleanMail API key",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

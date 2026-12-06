@@ -1,0 +1,38 @@
+name: Publish to the MCP Registry
+
+# The MCP registry is the "app store" that MCP clients search. Publishing is
+# done with the official CLI, authenticated with GitHub's OIDC: the registry
+# checks that the workflow really ran from this repository, which is what
+# proves we own the `io.github.skyradical/` namespace. No token is stored here.
+#
+# Nothing is published by pushing a branch: it runs on demand, or when a
+# version tag is pushed.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install mcp-publisher
+        run: |
+          curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" -o mcp-publisher.tgz
+          tar -xzf mcp-publisher.tgz mcp-publisher
+          chmod +x mcp-publisher
+
+      - name: validate server.json
+        run: ./mcp-publisher validate server.json
+
+      - name: publish
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish server.json
