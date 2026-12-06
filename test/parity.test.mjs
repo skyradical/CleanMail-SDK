@@ -90,6 +90,7 @@ test('the client calls every documented operation, and only documented ones', as
   await client.getBatchStatus('job-1');
   await client.getBatchHistory();
   await client.downloadBatchResults('job-1');
+  await client.downloadBatchSkipped('job-1');
   await client.cancelBatch('job-1');
   await client.signup({ email: 'a@example.org', password: 'x'.repeat(12) });
   await client.verifyAccount({ email: 'a@example.org', code: '123456' });

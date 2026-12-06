@@ -84,8 +84,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Verify up to 500 addresses in one request
+         * Verify up to 500 addresses in one request (one unit of the daily allowance per address)
          * @description With `options.webhookId` the batch runs in the background and the response returns immediately with a batch id. Without it the request waits and returns a summary.
+         *
+         *     This call spends the daily allowance: every address that gets an answer takes one unit of the plan's daily quota, exactly like a single check and exactly like a CSV upload. A check that did not answer - a timeout, a greylisted server, a broken connection - or that was answered from the verdict cache gives the unit back. If the day's allowance is already spent, the call is refused with 429 DAILY_LIMIT_EXCEEDED and nothing is checked. A batch that runs out of allowance in the middle stops where it is and is reported as partial: the results for the addresses it did check are returned, and the ones it did not check are named in `notProcessedEmails`, so they can be sent again another day. The batch rate limit, the machine's capacity and the fairness rule (one customer may hold at most 10 of a mail server's 20 places) still apply.
          *
          *     The batch id of a background batch is also the job id: `GET /api/batch/status/{batchId}` shows how the batch went and `GET /api/batch/download/{batchId}` returns the results as a CSV, so the results are still reachable when the callback could not be delivered.
          */
@@ -260,6 +262,8 @@ export interface paths {
          * Upload a CSV of addresses
          * @description Accepts a multipart upload with a CSV file. The job runs in the background and the results are emailed to the account that owns the API key.
          *
+         *     Each address in the file uses one unit of the daily allowance, the same as a single check. A job that runs out of allowance stops where it is and is reported as partial - the rows it did check are still downloadable.
+         *
          *     The results email always goes to the authenticated account. A recipient supplied by the client is ignored.
          *
          *     This path does not call a webhook. A job is followed with `GET /api/batch/status/{jobId}` and collected with `GET /api/batch/download/{jobId}`.
@@ -297,6 +301,26 @@ export interface paths {
         };
         /** List this key's batch jobs */
         get: operations["getBatchHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/batch/skipped/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the rows of a file that were skipped
+         * @description Returns a CSV file with every row of the uploaded file that could not be read as an address: the line number it had in the customer's own file, the row itself, and the reason it was skipped. These rows are not checked and not charged for. The file is written when the job is uploaded and never changes, so it can be downloaded while the job is still running. The key may also be given as a `key` query parameter.
+         */
+        get: operations["downloadBatchSkipped"];
         put?: never;
         post?: never;
         delete?: never;
@@ -755,8 +779,9 @@ export interface components {
             /** @description True when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - for those, reason is 'accepted' and existenceConfirmed is false. */
             deliverable: boolean;
             /**
-             * @description Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'accepted' means the mail server took the recipient but would not tell us whether the mailbox exists - either the domain accepts every mailbox (catch-all) or the provider answers 250 for every recipient, which Yahoo and AOL do on purpose. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'risky' means the mailbox exists but the signals around it are poor. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers.
+             * @description Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'accepted' means the mail server took the recipient but would not tell us whether the mailbox exists - either the domain accepts every mailbox (catch-all) or the provider answers 250 for every recipient, which Yahoo and AOL do on purpose. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'blocked' means the domain is on the block list, so no mail server was contacted: nothing was checked and nothing is charged. 'risky' means the mailbox exists but the signals around it are poor. '551' and '553' are facts about the mailbox like '550' (it does not exist), and '552' means the mailbox exists but is full - it is answered 'accepted' with existenceConfirmed true. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox, or we were too busy to reach the mail server ourselves - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers.
              * @example accepted
+             * @example blocked
              * @example busy
              * @example disposable
              * @example error
@@ -767,7 +792,7 @@ export interface components {
              * @example valid
              * @enum {string}
              */
-            reason: "accepted" | "busy" | "disposable" | "error" | "invalid" | "risky" | "spam_trap" | "unknown" | "valid";
+            reason: "accepted" | "blocked" | "busy" | "disposable" | "error" | "invalid" | "risky" | "spam_trap" | "unknown" | "valid";
             /** @description Human readable detail about the outcome. */
             details?: string | null;
             /** @description The MX host that was used. */
@@ -779,7 +804,7 @@ export interface components {
             }[];
             /** @description The SMTP response code, when one was received. */
             responseCode?: number | null;
-            /** @description True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or the domain has no mail server at all. False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap'). */
+            /** @description True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or said it exists but is full (552), or the domain has no mail server at all. False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap'). */
             existenceConfirmed?: boolean;
             /** @description The mail server that answered. */
             exchanger?: string | null;
@@ -806,6 +831,10 @@ export interface components {
             riskScore?: number;
             /** @enum {string} */
             riskLevel: "low" | "medium" | "high";
+            /** @description How likely is this address to receive mail? 95 when the mail server confirmed the mailbox, 50 when the server accepted the address but accepts everybody (a catch-all), 5 when the server said it does not exist, 0 when the check never happened. The boolean 'deliverable' cannot say what it does not know; this number can. */
+            confidence?: number;
+            /** @description True when the answer came from the verdict cache - we had asked this address recently, so no mail server was contacted and the check was not charged. */
+            cached?: boolean;
             /** @description Domain age in days, when it could be determined. */
             domainAge?: number | null;
             /** @description How long the check took, in milliseconds. */
@@ -980,7 +1009,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1084,7 +1113,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1170,6 +1199,16 @@ export interface operations {
                         success?: boolean;
                         batchId?: string;
                         total?: number;
+                        /** @description How many of the addresses were checked. */
+                        processed?: number;
+                        /** @description How many were not checked, because the day's allowance ran out. */
+                        notProcessed?: number;
+                        /** @description True when the batch stopped because the day's allowance ran out. */
+                        partial?: boolean;
+                        /** @description The addresses that were not checked. Send them again another day. */
+                        notProcessedEmails?: string[];
+                        /** @description DAILY_LIMIT_REACHED when the batch stopped because the allowance ran out. */
+                        partialReason?: string;
                         deliverable?: number;
                         invalid?: number;
                         risky?: number;
@@ -1196,7 +1235,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1291,7 +1330,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Temporarily unavailable. */
+            /** @description Temporarily unavailable - the service can be paused for maintenance (the code SERVICE_MAINTENANCE) and the free validator can be paused on its own (the code FREE_VALIDATOR_PAUSED). A paused answer carries a Retry-After header. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1345,7 +1384,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1475,7 +1514,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1610,7 +1649,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1715,7 +1754,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1813,7 +1852,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1900,6 +1939,20 @@ export interface operations {
                         success?: boolean;
                         jobId?: string;
                         message?: string;
+                        /** @description How many distinct addresses were found in the file. This is the number of checks the job will make. */
+                        total?: number;
+                        /** @description How many rows the file had, not counting a header row. */
+                        rows?: number;
+                        /** @description How many rows could not be read as an address. They are not checked and they are not charged. */
+                        unreadable?: number;
+                        /** @description How many addresses appeared more than once. Each address is checked once. */
+                        duplicates?: number;
+                        /** @description True when the first line was a header row of column names and was skipped. */
+                        headerSkipped?: boolean;
+                        /** @description How many rows of the file were skipped. The same number as `unreadable`: a skipped row is a row that was not an address. Each one is kept in the skipped-rows file. */
+                        skipped?: number;
+                        /** @description Where to download the skipped rows, or null when no row was skipped. */
+                        skipped_url?: string | null;
                     };
                 };
             };
@@ -1921,7 +1974,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2005,6 +2058,10 @@ export interface operations {
                         valid?: number;
                         invalid?: number;
                         queued?: number;
+                        /** @description How many rows of the uploaded file were not addresses. They were not checked and not charged for. */
+                        skipped?: number;
+                        /** @description Where to download the skipped rows, or null when no row was skipped. */
+                        skipped_url?: string | null;
                         result_url?: string | null;
                     };
                 };
@@ -2027,7 +2084,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2111,6 +2168,9 @@ export interface operations {
                             invalid?: number;
                             status?: string;
                             created_at?: string;
+                            /** @description How many rows of the uploaded file were not addresses. They were not checked and not charged for. */
+                            skipped?: number;
+                            skipped_url?: string | null;
                             result_url?: string | null;
                         }[];
                     };
@@ -2134,7 +2194,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2183,6 +2243,55 @@ export interface operations {
             };
             /** @description Temporarily unavailable. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadBatchSkipped: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The skipped rows as CSV. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2282,7 +2391,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2382,7 +2491,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2481,7 +2590,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2571,7 +2680,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            /** @description Bad request - the body is not valid JSON, the email or another field is missing or malformed, or a field is not the right type (the email and the password have to be text). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2589,7 +2698,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Too many signups from this connection or for this address. Try again later. */
+            /** @description Too many signup attempts from this connection, too many signups from this connection, or too many signups for this address. Try again later - the answer carries retryAfterSeconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2656,7 +2765,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2768,7 +2877,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2872,7 +2981,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2976,7 +3085,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3082,7 +3191,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden - the API key is invalid or blocked. */
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
             403: {
                 headers: {
                     [name: string]: unknown;

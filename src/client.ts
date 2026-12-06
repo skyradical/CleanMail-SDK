@@ -321,11 +321,26 @@ export class CleanMailClient {
     );
   }
 
+  /**
+   * Download the rows of an uploaded file that were SKIPPED, as CSV text.
+   *
+   * A file can hold rows that are not addresses at all - a header row, a
+   * blank line, a row whose first line looked like an address but was not.
+   * Those rows are never checked, so they are not in the results file; they
+   * are in their own file, and this is where a caller gets them, with the
+   * line number each one had in the file they uploaded.
+   */
+  async downloadBatchSkipped(jobId: string, options?: RequestOptions): Promise<string> {
+    return this.#request<string>(
+      { method: 'GET', path: `/api/batch/skipped/${encodeURIComponent(jobId)}`, auth: 'apiKey', raw: true },
+      options,
+    );
+  }
+
   /** Cancel a running batch job. */
   async cancelBatch(jobId: string, options?: RequestOptions): Promise<Ok<'cancelBatch'>> {
     return this.#request({ method: 'POST', path: `/api/batch/cancel/${encodeURIComponent(jobId)}`, auth: 'apiKey' }, options);
   }
-
   /**
    * Delete one finished batch job, with every file it owns.
    *

@@ -303,7 +303,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -440,7 +440,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -505,8 +505,8 @@
         "tags": [
           "Verification"
         ],
-        "summary": "Verify up to 500 addresses in one request",
-        "description": "With `options.webhookId` the batch runs in the background and the response returns immediately with a batch id. Without it the request waits and returns a summary.\n\nThe batch id of a background batch is also the job id: `GET /api/batch/status/{batchId}` shows how the batch went and `GET /api/batch/download/{batchId}` returns the results as a CSV, so the results are still reachable when the callback could not be delivered.",
+        "summary": "Verify up to 500 addresses in one request (one unit of the daily allowance per address)",
+        "description": "With `options.webhookId` the batch runs in the background and the response returns immediately with a batch id. Without it the request waits and returns a summary.\n\nThis call spends the daily allowance: every address that gets an answer takes one unit of the plan's daily quota, exactly like a single check and exactly like a CSV upload. A check that did not answer - a timeout, a greylisted server, a broken connection - or that was answered from the verdict cache gives the unit back. If the day's allowance is already spent, the call is refused with 429 DAILY_LIMIT_EXCEEDED and nothing is checked. A batch that runs out of allowance in the middle stops where it is and is reported as partial: the results for the addresses it did check are returned, and the ones it did not check are named in `notProcessedEmails`, so they can be sent again another day. The batch rate limit, the machine's capacity and the fairness rule (one customer may hold at most 10 of a mail server's 20 places) still apply.\n\nThe batch id of a background batch is also the job id: `GET /api/batch/status/{batchId}` shows how the batch went and `GET /api/batch/download/{batchId}` returns the results as a CSV, so the results are still reachable when the callback could not be delivered.",
         "operationId": "verifyBatch",
         "security": [
           {
@@ -561,6 +561,29 @@
                     "total": {
                       "type": "integer"
                     },
+                    "processed": {
+                      "type": "integer",
+                      "description": "How many of the addresses were checked."
+                    },
+                    "notProcessed": {
+                      "type": "integer",
+                      "description": "How many were not checked, because the day's allowance ran out."
+                    },
+                    "partial": {
+                      "type": "boolean",
+                      "description": "True when the batch stopped because the day's allowance ran out."
+                    },
+                    "notProcessedEmails": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The addresses that were not checked. Send them again another day."
+                    },
+                    "partialReason": {
+                      "type": "string",
+                      "description": "DAILY_LIMIT_REACHED when the batch stopped because the allowance ran out."
+                    },
                     "deliverable": {
                       "type": "integer"
                     },
@@ -612,7 +635,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -725,7 +748,7 @@
             }
           },
           "503": {
-            "description": "Temporarily unavailable.",
+            "description": "Temporarily unavailable - the service can be paused for maintenance (the code SERVICE_MAINTENANCE) and the free validator can be paused on its own (the code FREE_VALIDATOR_PAUSED). A paused answer carries a Retry-After header.",
             "content": {
               "application/json": {
                 "schema": {
@@ -811,7 +834,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -994,7 +1017,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1192,7 +1215,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1337,7 +1360,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1466,7 +1489,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1532,7 +1555,7 @@
           "Batch"
         ],
         "summary": "Upload a CSV of addresses",
-        "description": "Accepts a multipart upload with a CSV file. The job runs in the background and the results are emailed to the account that owns the API key.\n\nThe results email always goes to the authenticated account. A recipient supplied by the client is ignored.\n\nThis path does not call a webhook. A job is followed with `GET /api/batch/status/{jobId}` and collected with `GET /api/batch/download/{jobId}`.",
+        "description": "Accepts a multipart upload with a CSV file. The job runs in the background and the results are emailed to the account that owns the API key.\n\nEach address in the file uses one unit of the daily allowance, the same as a single check. A job that runs out of allowance stops where it is and is reported as partial - the rows it did check are still downloadable.\n\nThe results email always goes to the authenticated account. A recipient supplied by the client is ignored.\n\nThis path does not call a webhook. A job is followed with `GET /api/batch/status/{jobId}` and collected with `GET /api/batch/download/{jobId}`.",
         "operationId": "uploadBatch",
         "security": [
           {
@@ -1575,6 +1598,37 @@
                     },
                     "message": {
                       "type": "string"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "How many distinct addresses were found in the file. This is the number of checks the job will make."
+                    },
+                    "rows": {
+                      "type": "integer",
+                      "description": "How many rows the file had, not counting a header row."
+                    },
+                    "unreadable": {
+                      "type": "integer",
+                      "description": "How many rows could not be read as an address. They are not checked and they are not charged."
+                    },
+                    "duplicates": {
+                      "type": "integer",
+                      "description": "How many addresses appeared more than once. Each address is checked once."
+                    },
+                    "headerSkipped": {
+                      "type": "boolean",
+                      "description": "True when the first line was a header row of column names and was skipped."
+                    },
+                    "skipped": {
+                      "type": "integer",
+                      "description": "How many rows of the file were skipped. The same number as `unreadable`: a skipped row is a row that was not an address. Each one is kept in the skipped-rows file."
+                    },
+                    "skipped_url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where to download the skipped rows, or null when no row was skipped."
                     }
                   }
                 }
@@ -1612,7 +1666,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1726,6 +1780,17 @@
                     "queued": {
                       "type": "integer"
                     },
+                    "skipped": {
+                      "type": "integer",
+                      "description": "How many rows of the uploaded file were not addresses. They were not checked and not charged for."
+                    },
+                    "skipped_url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where to download the skipped rows, or null when no row was skipped."
+                    },
                     "result_url": {
                       "type": [
                         "string",
@@ -1768,7 +1833,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1880,6 +1945,16 @@
                           "created_at": {
                             "type": "string"
                           },
+                          "skipped": {
+                            "type": "integer",
+                            "description": "How many rows of the uploaded file were not addresses. They were not checked and not charged for."
+                          },
+                          "skipped_url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "result_url": {
                             "type": [
                               "string",
@@ -1925,7 +2000,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1974,6 +2049,73 @@
           },
           "503": {
             "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batch/skipped/{jobId}": {
+      "get": {
+        "tags": [
+          "Batch"
+        ],
+        "summary": "Download the rows of a file that were skipped",
+        "description": "Returns a CSV file with every row of the uploaded file that could not be read as an address: the line number it had in the customer's own file, the row itself, and the reason it was skipped. These rows are not checked and not charged for. The file is written when the job is uploaded and never changes, so it can be downloaded while the job is still running. The key may also be given as a `key` query parameter.",
+        "operationId": "downloadBatchSkipped",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The skipped rows as CSV.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - the API key is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The verification failed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2124,7 +2266,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2260,7 +2402,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2392,7 +2534,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2524,7 +2666,7 @@
             }
           },
           "400": {
-            "description": "Bad request - the body is not valid JSON, or the email or another field is missing or malformed.",
+            "description": "Bad request - the body is not valid JSON, the email or another field is missing or malformed, or a field is not the right type (the email and the password have to be text).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2534,7 +2676,7 @@
             }
           },
           "429": {
-            "description": "Too many signups from this connection or for this address. Try again later.",
+            "description": "Too many signup attempts from this connection, too many signups from this connection, or too many signups for this address. Try again later - the answer carries retryAfterSeconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2638,7 +2780,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2805,7 +2947,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2943,7 +3085,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3081,7 +3223,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3227,7 +3369,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - the API key is invalid or blocked.",
+            "description": "Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4293,6 +4435,7 @@
             "type": "string",
             "enum": [
               "accepted",
+              "blocked",
               "busy",
               "disposable",
               "error",
@@ -4304,6 +4447,7 @@
             ],
             "examples": [
               "accepted",
+              "blocked",
               "busy",
               "disposable",
               "error",
@@ -4313,7 +4457,7 @@
               "unknown",
               "valid"
             ],
-            "description": "Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'accepted' means the mail server took the recipient but would not tell us whether the mailbox exists - either the domain accepts every mailbox (catch-all) or the provider answers 250 for every recipient, which Yahoo and AOL do on purpose. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'risky' means the mailbox exists but the signals around it are poor. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers."
+            "description": "Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'accepted' means the mail server took the recipient but would not tell us whether the mailbox exists - either the domain accepts every mailbox (catch-all) or the provider answers 250 for every recipient, which Yahoo and AOL do on purpose. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'blocked' means the domain is on the block list, so no mail server was contacted: nothing was checked and nothing is charged. 'risky' means the mailbox exists but the signals around it are poor. '551' and '553' are facts about the mailbox like '550' (it does not exist), and '552' means the mailbox exists but is full - it is answered 'accepted' with existenceConfirmed true. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox, or we were too busy to reach the mail server ourselves - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers."
           },
           "details": {
             "type": [
@@ -4357,7 +4501,7 @@
           },
           "existenceConfirmed": {
             "type": "boolean",
-            "description": "True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or the domain has no mail server at all. False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap')."
+            "description": "True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or said it exists but is full (552), or the domain has no mail server at all. False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap')."
           },
           "exchanger": {
             "type": [
@@ -4424,6 +4568,16 @@
               "medium",
               "high"
             ]
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "How likely is this address to receive mail? 95 when the mail server confirmed the mailbox, 50 when the server accepted the address but accepts everybody (a catch-all), 5 when the server said it does not exist, 0 when the check never happened. The boolean 'deliverable' cannot say what it does not know; this number can."
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "True when the answer came from the verdict cache - we had asked this address recently, so no mail server was contacted and the check was not charged."
           },
           "domainAge": {
             "type": [

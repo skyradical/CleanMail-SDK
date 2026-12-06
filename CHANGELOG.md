@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.6 - 2026-12-06
+
+- **The README no longer says the key comes back with the signup response.**
+  It does not: the signup response carries a verification code, and the key
+  is emailed to the address once it has been confirmed - so a key is never
+  mailed to an inbox that has not proved it owns the account.
+- **`reason` is now a ten-value set.** The API answers `blocked` when an
+  admin has blocked the client address or the mail domain, and the README
+  (which is checked against the published description) now names it.
+- **`downloadBatchSkipped(jobId)`** - the rows of an uploaded file that were
+  not addresses and were therefore never checked, as CSV, with the line
+  number each one had in the file you uploaded. The parity test proved the
+  method was missing: the API documents the route and the SDK did not call
+  it.
+- The OpenAPI snapshot and the generated types are refreshed from the live
+  description, so the contract test is green again.
+
 ## 0.1.5 - 2026-12-04
 
 - **The API no longer claims a mailbox exists when the mail server never

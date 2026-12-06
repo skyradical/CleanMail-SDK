@@ -14,7 +14,7 @@ mail exchangers and opens an SMTP connection to read the reply code.
 - MX lookup + SMTP handshake - no mail is delivered
 - Detects **76** disposable domains, **49** role prefixes, **50** free providers and **8** known spam traps
 - Risk score from 0 to 100
-- **Free plan: 50 verifications/day**, no credit card, the key comes back with the signup response. New accounts start on Starter (300/day), which is currently free until further notice.
+- **Free plan: 50 verifications/day**, no credit card. New accounts start on Starter (300/day), which is currently free until further notice. **The key is emailed to the confirmed address**: the signup response carries a verification code, not a key, so a key is never mailed to an inbox that has not proved it owns the account.
 - A free browser validator, no signup: **[cleanmail.dev/email-validator.html](https://cleanmail.dev/email-validator.html)**
 
 ## Why this SDK
@@ -55,7 +55,7 @@ const cleanmail = new CleanMailClient({ apiKey: process.env.CLEANMAIL_API_KEY! }
 const result = await cleanmail.verifyEmail({ email: 'user@example.com' });
 
 console.log(result.deliverable);  // true | false
-console.log(result.reason);       // valid | invalid | accepted | risky | disposable | spam_trap | busy | unknown | error
+console.log(result.reason);       // valid | invalid | accepted | risky | disposable | spam_trap | blocked | busy | unknown | error
 console.log(result.mxRecord);     // the mail exchanger, or null
 console.log(result.riskLevel);    // low | medium | high
 ```
@@ -74,6 +74,13 @@ const status = await cleanmail.getBatchStatus(job.jobId!);
 if (status.status === 'completed') {
   const csv = await cleanmail.downloadBatchResults(job.jobId!);
 }
+```
+
+A file can hold rows that are not addresses. Those are skipped, and they are
+in their own file, with the line number each one had in the file you uploaded:
+
+```ts
+const skipped = await cleanmail.downloadBatchSkipped(job.jobId!);
 ```
 
 ### Catch-all detection
