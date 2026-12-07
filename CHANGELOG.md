@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.7 - 2026-12-07
+
+- **The registry description now points at the MCP setup page.** The MCP
+  Registry caps a description at 100 characters, so the words were trimmed to
+  make room for `https://cleanmail.dev/mcp.html` - the page that says how to
+  connect, what the two tools do, and what a check costs.
+- **The publish workflow now says whether it published anything.** A green
+  run used to be possible when the registry refused a duplicate version; it
+  now fails loudly and says that a new version is needed.
+
 ## 0.1.6 - 2026-12-06
 
 - **The README no longer says the key comes back with the signup response.**
