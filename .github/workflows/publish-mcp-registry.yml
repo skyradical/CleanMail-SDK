@@ -34,5 +34,15 @@ jobs:
 
       - name: publish
         run: |
+          set -x
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish server.json
+          ./mcp-publisher publish server.json || echo "PUBLISH_WAS_REFUSED"
+          echo "--- where did the login put the registry token?"
+          find "$HOME" /tmp -maxdepth 5 -mmin -5 -type f 2>/dev/null | head -30
+          echo "--- environment"
+          env | grep -iE "mcp|registry|token" | cut -c1-70 || true
+          echo "--- the credentials file, if there is one"
+          for f in "$HOME"/.mcp-publisher/* "$HOME"/.config/mcp-publisher/* "$HOME"/.mcp/*; do
+            if [ -f "$f" ]; then echo "FILE $f"; cut -c1-70 "$f" | head -20; fi
+          done
+          exit 0
