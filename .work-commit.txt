@@ -1,7 +1,0 @@
-Point the registry description at the MCP setup page
-
-The MCP Registry caps a description at 100 characters, so the words
-are trimmed to make room for the link to the page that says how to
-connect. A new version is needed: the registry refuses to publish a
-version that already exists, and the OIDC identity may not edit a
-published one.
