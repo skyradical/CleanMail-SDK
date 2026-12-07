@@ -37,7 +37,7 @@ jobs:
       # the published version. The OIDC login leaves the registry token in
       # ~/.config/mcp-publisher/token.json; that token is what proves we may
       # edit it. The token is never printed - only its length is.
-      - name: publish, or edit the version that is already there
+      - name: publish, or check that the entry is up to date
         run: |
           ./mcp-publisher login github-oidc
           python3 - <<'PY'
@@ -68,6 +68,36 @@ jobs:
           # The name carries a slash (io.github.skyradical/cleanmail), and it is
           # a path parameter: unescaped, the registry answers 404.
           ENC_NAME=$(python3 -c "import json,urllib.parse;print(urllib.parse.quote(json.load(open('server.json'))['name'],safe=''))")
+
+          # First: is the entry already what server.json says it should be? If
+          # it is, there is nothing to publish and the run is green - because
+          # that is the truth, not because it failed quietly.
+          echo "--- what does the registry have for $NAME@$VERSION?"
+          curl -sS -o /tmp/published.json "https://registry.modelcontextprotocol.io/v0/servers/$ENC_NAME/versions/$VERSION"
+          python3 - <<'PY'
+          import json
+          FIELDS = ("name", "title", "description", "version", "websiteUrl", "repository", "remotes", "icons")
+          try:
+              live = json.load(open("/tmp/published.json"))["server"]
+          except Exception as e:
+              print("could not read the published entry:", e)
+              live = None
+          want = json.load(open("server.json"))
+          if live is not None and all(live.get(f) == want.get(f) for f in FIELDS):
+              print("THE REGISTRY ENTRY IS ALREADY UP TO DATE")
+              open("/tmp/up_to_date", "w").write("yes")
+          else:
+              if live is not None:
+                  for f in FIELDS:
+                      if live.get(f) != want.get(f):
+                          print("differs:", f)
+              print("THE REGISTRY ENTRY IS NOT UP TO DATE")
+          PY
+          if [ -f /tmp/up_to_date ]; then
+            rm -f /tmp/reg_token /tmp/published.json
+            exit 0
+          fi
+
           echo "--- publish $NAME@$VERSION (a brand new version)"
           PUBLISHED=0
           if ./mcp-publisher publish server.json; then
@@ -85,7 +115,7 @@ jobs:
           if [ "$EDIT_CODE" = "200" ] || [ "$EDIT_CODE" = "201" ] || [ "$EDIT_CODE" = "204" ]; then
             PUBLISHED=1
           fi
-          rm -f /tmp/reg_token /tmp/edit_out
+          rm -f /tmp/reg_token /tmp/edit_out /tmp/published.json
           if [ "$PUBLISHED" != "1" ]; then
             echo "NOTHING WAS PUBLISHED - the version $VERSION is already published and"
             echo "this identity may not edit it. A NEW version is needed for a change"
