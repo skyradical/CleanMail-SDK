@@ -65,10 +65,13 @@ jobs:
           fi
           VERSION=$(python3 -c "import json;print(json.load(open('server.json'))['version'])")
           NAME=$(python3 -c "import json;print(json.load(open('server.json'))['name'])")
+          # The name carries a slash (io.github.skyradical/cleanmail), and it is
+          # a path parameter: unescaped, the registry answers 404.
+          ENC_NAME=$(python3 -c "import json,urllib.parse;print(urllib.parse.quote(json.load(open('server.json'))['name'],safe=''))")
           echo "--- publish $NAME@$VERSION (a brand new version)"
           ./mcp-publisher publish server.json || echo "PUBLISH_WAS_REFUSED - the version is already there"
           echo "--- edit $NAME@$VERSION in place"
-          curl -sS -X PUT "https://registry.modelcontextprotocol.io/v0/servers/$NAME/versions/$VERSION" \
+          curl -sS -X PUT "https://registry.modelcontextprotocol.io/v0/servers/$ENC_NAME/versions/$VERSION" \
             -H "Authorization: Bearer $(cat /tmp/reg_token)" \
             -H "Content-Type: application/json" \
             --data-binary @server.json \
