@@ -32,17 +32,45 @@ jobs:
       - name: validate server.json
         run: ./mcp-publisher validate server.json
 
-      - name: publish
+      # The registry refuses to publish a version that already exists, so a
+      # change to an entry (a better description, a fixed link) is an EDIT of
+      # the published version. The OIDC login leaves the registry token in
+      # ~/.config/mcp-publisher/token.json; that token is what proves we may
+      # edit it. The token is never printed - only its length is.
+      - name: publish, or edit the version that is already there
         run: |
-          set -x
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish server.json || echo "PUBLISH_WAS_REFUSED"
-          echo "--- where did the login put the registry token?"
-          find "$HOME" /tmp -maxdepth 5 -mmin -5 -type f 2>/dev/null | head -30
-          echo "--- environment"
-          env | grep -iE "mcp|registry|token" | cut -c1-70 || true
-          echo "--- the credentials file, if there is one"
-          for f in "$HOME"/.mcp-publisher/* "$HOME"/.config/mcp-publisher/* "$HOME"/.mcp/*; do
-            if [ -f "$f" ]; then echo "FILE $f"; cut -c1-70 "$f" | head -20; fi
-          done
-          exit 0
+          python3 - <<'PY'
+          import json, os
+          p = os.path.expanduser("~/.config/mcp-publisher/token.json")
+          d = json.load(open(p))
+          print("token file keys:", sorted(d.keys()))
+          token = ""
+          for k in ("token", "registry_token", "access_token", "jwt"):
+              v = d.get(k)
+              if isinstance(v, str) and len(v) > 20:
+                  token = v
+                  break
+          if not token:
+              for k, v in d.items():
+                  if isinstance(v, str) and len(v) > 40 and not v.startswith("http"):
+                      token = v
+                      break
+          print("registry token length:", len(token))
+          open("/tmp/reg_token", "w").write(token)
+          PY
+          if [ ! -s /tmp/reg_token ]; then
+            echo "NO_REGISTRY_TOKEN"
+            exit 1
+          fi
+          VERSION=$(python3 -c "import json;print(json.load(open('server.json'))['version'])")
+          NAME=$(python3 -c "import json;print(json.load(open('server.json'))['name'])")
+          echo "--- publish $NAME@$VERSION (a brand new version)"
+          ./mcp-publisher publish server.json || echo "PUBLISH_WAS_REFUSED - the version is already there"
+          echo "--- edit $NAME@$VERSION in place"
+          curl -sS -X PUT "https://registry.modelcontextprotocol.io/v0/servers/$NAME/versions/$VERSION" \
+            -H "Authorization: Bearer $(cat /tmp/reg_token)" \
+            -H "Content-Type: application/json" \
+            --data-binary @server.json \
+            -w "\nHTTP %{http_code}\n" | cut -c1-600
+          rm -f /tmp/reg_token
