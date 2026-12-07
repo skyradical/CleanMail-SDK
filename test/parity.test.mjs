@@ -81,6 +81,7 @@ test('the client calls every documented operation, and only documented ones', as
   await client.demoVerifyEmail({ email: 'a@example.org' });
   await client.getUsage();
   await client.getFeatures();
+  await client.searchDocs('how much does a batch cost');
   await client.inspectApiKey('cm_test_key');
   await client.health();
   await client.listWebhooks();

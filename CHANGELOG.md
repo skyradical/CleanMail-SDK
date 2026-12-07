@@ -9,6 +9,14 @@
 - **The publish workflow now says whether it published anything.** A green
   run used to be possible when the registry refused a duplicate version; it
   now fails loudly and says that a new version is needed.
+- **`searchDocs(query)` - ask the documentation a question from the SDK.**
+  The live API answers `GET /.well-known/search` (the Search for Agents
+  endpoint, published on 2026-12-07) and the SDK had not heard of it, so the
+  contract test failed with *"the live API has operations this SDK does not
+  know about"*. The snapshot and the types are regenerated, and the client
+  can now ask the documentation a question: `format: 'json'` (the default)
+  gives the passages as data, `format: 'markdown'` gives them as Markdown.
+  It needs no API key and spends no allowance.
 
 ## 0.1.6 - 2026-12-06
 

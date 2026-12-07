@@ -260,6 +260,41 @@ export class CleanMailClient {
     return this.#request({ method: 'GET', path: '/api/features', auth: 'none' }, options);
   }
 
+  // ---------------------------------------------------------------------
+  // Search the published documentation
+  // ---------------------------------------------------------------------
+
+  /**
+   * Ask the published documentation a question and get the matching
+   * passages.
+   *
+   * No API key is needed: it is a read-only lookup over an in-memory index
+   * of the published pages, so it writes nothing and spends no allowance.
+   * The question may be at most 200 characters, and the answer holds up to
+   * 8 passages.
+   *
+   * `format: 'json'` (the default here) returns the passages as data -
+   * `{ query, count, results: [{ title, url, snippet, score }] }`.
+   * `format: 'markdown'` returns them as Markdown text, which is what an
+   * agent reads.
+   */
+  async searchDocs(
+    query: string,
+    options?: RequestOptions & { format?: 'markdown' | 'json' },
+  ): Promise<Ok<'searchDocs'> | string> {
+    const format = options?.format ?? 'json';
+    return this.#request(
+      {
+        method: 'GET',
+        path: '/.well-known/search',
+        auth: 'none',
+        raw: format === 'markdown',
+        query: { q: query, format },
+      },
+      options,
+    );
+  }
+
   /** Check whether an API key is valid, and what it may do. */
   async inspectApiKey(key: string, options?: RequestOptions): Promise<Ok<'inspectApiKey'>> {
     return this.#request({ method: 'GET', path: `/api/key/${encodeURIComponent(key)}`, auth: 'none' }, options);
