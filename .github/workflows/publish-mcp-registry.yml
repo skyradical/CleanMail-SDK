@@ -69,11 +69,27 @@ jobs:
           # a path parameter: unescaped, the registry answers 404.
           ENC_NAME=$(python3 -c "import json,urllib.parse;print(urllib.parse.quote(json.load(open('server.json'))['name'],safe=''))")
           echo "--- publish $NAME@$VERSION (a brand new version)"
-          ./mcp-publisher publish server.json || echo "PUBLISH_WAS_REFUSED - the version is already there"
+          PUBLISHED=0
+          if ./mcp-publisher publish server.json; then
+            PUBLISHED=1
+          else
+            echo "PUBLISH_WAS_REFUSED - the version is already there"
+          fi
           echo "--- edit $NAME@$VERSION in place"
-          curl -sS -X PUT "https://registry.modelcontextprotocol.io/v0/servers/$ENC_NAME/versions/$VERSION" \
+          EDIT_CODE=$(curl -sS -o /tmp/edit_out -w "%{http_code}" -X PUT "https://registry.modelcontextprotocol.io/v0/servers/$ENC_NAME/versions/$VERSION" \
             -H "Authorization: Bearer $(cat /tmp/reg_token)" \
             -H "Content-Type: application/json" \
-            --data-binary @server.json \
-            -w "\nHTTP %{http_code}\n" | cut -c1-600
-          rm -f /tmp/reg_token
+            --data-binary @server.json)
+          echo "edit answered HTTP $EDIT_CODE"
+          head -c 400 /tmp/edit_out; echo
+          if [ "$EDIT_CODE" = "200" ] || [ "$EDIT_CODE" = "201" ] || [ "$EDIT_CODE" = "204" ]; then
+            PUBLISHED=1
+          fi
+          rm -f /tmp/reg_token /tmp/edit_out
+          if [ "$PUBLISHED" != "1" ]; then
+            echo "NOTHING WAS PUBLISHED - the version $VERSION is already published and"
+            echo "this identity may not edit it. A NEW version is needed for a change"
+            echo "(bump the version in server.json and in package.json, then tag it)."
+            exit 1
+          fi
+          echo "THE REGISTRY ENTRY IS UP TO DATE"
