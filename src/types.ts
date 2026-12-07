@@ -191,6 +191,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/.well-known/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the published documentation
+         * @description The Search for Agents endpoint: ask a question, and the answer is the matching passages of the published documentation, as Markdown, each with the URL it came from. Add format=json and the same passages come back as JSON - that is what the search page for people (https://cleanmail.dev/search.html) draws.
+         *
+         *     It is a read-only lookup over an in-memory index of the published pages: it writes nothing, touches no database, and needs no API key. The question may be at most 200 characters, and the answer holds up to 8 passages.
+         *
+         *     The QUERY method works as well - the question travels in the request body, as plain text or as {"q": "..."}.
+         */
+        get: operations["searchDocs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/webhooks": {
         parameters: {
             query?: never;
@@ -1592,6 +1616,50 @@ export interface operations {
                         service?: string;
                         version?: string;
                     };
+                };
+            };
+        };
+    };
+    searchDocs: {
+        parameters: {
+            query?: {
+                /** @description The question, in plain words. */
+                q?: string;
+                /** @description markdown (the default) answers in Markdown; json answers with the same passages as data. */
+                format?: "markdown" | "json";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matching passages, as Markdown, or as JSON when format=json. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description The question was empty, or longer than 200 characters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The QUERY method is not allowed on this path. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

@@ -1110,6 +1110,80 @@
         }
       }
     },
+    "/.well-known/search": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Search the published documentation",
+        "description": "The Search for Agents endpoint: ask a question, and the answer is the matching passages of the published documentation, as Markdown, each with the URL it came from. Add format=json and the same passages come back as JSON - that is what the search page for people (https://cleanmail.dev/search.html) draws.\n\nIt is a read-only lookup over an in-memory index of the published pages: it writes nothing, touches no database, and needs no API key. The question may be at most 200 characters, and the answer holds up to 8 passages.\n\nThe QUERY method works as well - the question travels in the request body, as plain text or as {\"q\": \"...\"}.",
+        "operationId": "searchDocs",
+        "security": [],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "The question, in plain words."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "json"
+              ],
+              "default": "markdown"
+            },
+            "description": "markdown (the default) answers in Markdown; json answers with the same passages as data."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The matching passages, as Markdown, or as JSON when format=json.",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The question was empty, or longer than 200 characters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The QUERY method is not allowed on this path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/webhooks": {
       "get": {
         "tags": [
