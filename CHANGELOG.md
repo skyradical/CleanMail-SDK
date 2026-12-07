@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.8 - 2026-12-07
+
+- **The service no longer publishes a catch-all answer it did not earn.** The
+  result used to start life as `isCatchall: false`, so a domain we had never
+  probed was published as "not catch-all" - a guess dressed as a fact - and
+  the +40 catch-all risk penalty was skipped with it. An untested domain is
+  now *absent* from the answer and NULL in the capture table.
+- **The catch-all probe now runs on every plan** on `/api/verify`, and always
+  on the batch endpoints. It is a property of the domain and is cached per
+  domain, so it costs one extra conversation per domain, not one per check.
+  `/api/verify/quick` and the demo endpoint still never probe.
+- **The published types carry the current wording.** The snapshot and the
+  types are regenerated from the live specification, so the catch-all
+  description, and the note that the MCP catalogue is open (`initialize` and
+  `tools/list` answer without a key; a call still needs one), are correct in
+  the shipped `.d.ts`.
+
+
 ## 0.1.7 - 2026-12-07
 
 - **The registry description now points at the MCP setup page.** The MCP

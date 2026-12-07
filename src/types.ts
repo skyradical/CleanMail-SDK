@@ -23,7 +23,7 @@ export interface paths {
          *
          *     The tools are `verify_email` (check one address) and `check_domain` (the mail setup of a domain - DNS only, no address). A verification goes through the same path as POST /api/verify: the same rate limit, the same daily allowance and the same accounting. An MCP call is not a cheaper way into the service.
          *
-         *     The API key goes in the `X-API-Key` header, or as `Authorization: Bearer <key>`.
+         *     The API key goes in the `X-API-Key` header, or as `Authorization: Bearer <key>`. The catalogue is open: `initialize` and `tools/list` answer without a key, so a client can see the tools before it authenticates. A call does need one - without it the call is refused before anything is checked, so no allowance is spent.
          */
         post: operations["mcpCall"];
         delete?: never;
@@ -45,7 +45,7 @@ export interface paths {
          * Verify one email address
          * @description Runs a full check: SMTP delivery, MX records, DMARC and SPF, domain age, disposable, role-account, free-provider and spam-trap signals, plus a risk score.
          *
-         *     Catch-all detection needs the Pro plan or above; on lower plans the `isCatchall` field is omitted rather than reported as false.
+         *     The catch-all probe runs on every plan on /api/verify and always on the batch endpoints, and never on /api/verify/quick or the demo endpoint. The `isCatchall` field is present when the domain was probed and absent when it was not - it is never reported as false when we did not ask.
          */
         post: operations["verifyEmail"];
         delete?: never;
@@ -863,7 +863,7 @@ export interface components {
             domainAge?: number | null;
             /** @description How long the check took, in milliseconds. */
             verificationTime?: number | null;
-            /** @description The domain accepts mail for every address. Pro plan and above, and omitted on lower plans. */
+            /** @description The domain accepts mail for every address. Present when the domain was probed: every plan on /api/verify, and always on the batch endpoints. Absent when it was not - on /api/verify/quick, on the demo endpoint, and whenever the check did not reach a 250. */
             isCatchall?: boolean;
             /** @description Verifications used today. Only on POST /api/verify. */
             dailyUsage?: number;
