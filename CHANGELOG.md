@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.9 - 2026-12-12
+
+- **The allowance is a monthly credit balance, not a daily quota.** Every
+  plan now grants its credits once per 30-day period - Free 1,500, Starter
+  9,000, Pro 45,000, Business 150,000, Enterprise 600,000 - what is left
+  rolls over (up to two months' worth), and there is no daily cap. The
+  published numbers are the old daily allowance times thirty, so no plan
+  became stingier.
+- **Only an answer that came costs a credit.** A check answered from the
+  verdict cache is free, and so is a check the mail server never answered;
+  both give the credit back.
+- **The published types carry the current wording.** The snapshot and the
+  types are regenerated from the live specification, so `creditsUsed`,
+  `creditsBalance` and `monthlyCredits` are in the shipped `.d.ts`, and the
+  refusal code is `CREDITS_EXHAUSTED`.
+
 ## 0.1.8 - 2026-12-07
 
 - **The service no longer publishes a catch-all answer it did not earn.** The

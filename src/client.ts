@@ -240,7 +240,7 @@ export class CleanMailClient {
    * `check_domain` (the mail setup of a domain - DNS only).
    *
    * A verification through this route is the same check as `verifyEmail`:
-   * the same rate limit, the same daily allowance and the same accounting.
+   * the same rate limit, the same credit allowance and the same accounting.
    */
   async mcpCall(body: Body<'mcpCall'>, options?: RequestOptions): Promise<Ok<'mcpCall'>> {
     return this.#request({ method: 'POST', path: '/mcp', auth: 'apiKey', json: body }, options);

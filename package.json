@@ -1,6 +1,6 @@
 {
   "name": "cleanmail-sdk",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "TypeScript SDK and CLI for the CleanMail email verification API",
   "keywords": [
     "cleanmail",

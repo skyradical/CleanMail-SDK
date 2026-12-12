@@ -14,7 +14,7 @@ mail exchangers and opens an SMTP connection to read the reply code.
 - MX lookup + SMTP handshake - no mail is delivered
 - Detects **76** disposable domains, **49** role prefixes, **50** free providers and **8** known spam traps
 - Risk score from 0 to 100
-- **Free plan: 50 verifications/day**, no credit card. New accounts start on Starter (300/day), which is currently free until further notice. **The key is emailed to the confirmed address**: the signup response carries a verification code, not a key, so a key is never mailed to an inbox that has not proved it owns the account.
+- **Free plan: 1,500 verifications a month**, no credit card. New accounts start on Starter (9,000 a month), which is currently free until further notice. The allowance is a credit balance: it is granted once every 30 days, what is left rolls over (up to two months' worth), and only an answer that came costs a credit. **The key is emailed to the confirmed address**: the signup response carries a verification code, not a key, so a key is never mailed to an inbox that has not proved it owns the account.
 - A free browser validator, no signup: **[cleanmail.dev/email-validator.html](https://cleanmail.dev/email-validator.html)**
 
 ## Why this SDK
@@ -110,7 +110,7 @@ try {
 } catch (error) {
   if (error instanceof CleanMailError) {
     error.status;   // HTTP status
-    error.code;     // DAILY_LIMIT_EXCEEDED | INVALID_KEY | RATE_LIMIT | ...
+    error.code;     // CREDITS_EXHAUSTED | INVALID_KEY | RATE_LIMIT | ...
     error.request;  // "POST /api/verify"
   }
 }
@@ -139,8 +139,8 @@ The response headers say the same thing in numbers:
 
 | Header | What it means |
 | --- | --- |
-| `X-RateLimit-Limit` | the daily allowance of the plan |
-| `X-RateLimit-Remaining` | how much of it is left |
+| `X-RateLimit-Limit` | the monthly credit grant of the plan |
+| `X-RateLimit-Remaining` | how many credits are left on the balance |
 | `X-Cost` | `1` for an answer, `0` when the server did not answer |
 | `Retry-After` | seconds to wait, on a `busy` answer and on a `429` |
 
@@ -191,13 +191,13 @@ The API key is read from `--key`, then `CLEANMAIL_API_KEY`, then `~/.cleanmail/c
 
 ## Plans
 
-| Plan | Daily quota | Rate limit |
+| Plan | Credits a month | Rate limit |
 |---|---|---|
-| Free | 50 | 4/s, burst 12 |
-| Starter | 300 | 8/s, burst 20 |
-| Pro | 1,500 | 12/s, burst 40 |
-| Business | 5,000 | 80/s, burst 200 |
-| Enterprise | 20,000 | — |
+| Free | 1,500 | 4/s, burst 12 |
+| Starter | 9,000 | 8/s, burst 20 |
+| Pro | 45,000 | 12/s, burst 40 |
+| Business | 150,000 | 80/s, burst 200 |
+| Enterprise | 600,000 | — |
 
 Rate limits are the aggregate across the four API workers. New accounts start on the
 Starter plan, which is currently free until further notice. Requesting a plan change is a

@@ -217,9 +217,9 @@ async function main(): Promise<void> {
       else {
         const u = usage as Record<string, unknown>;
         out(`plan          ${String(u.plan)}`);
-        out(`daily usage   ${String(u.dailyUsage)} / ${String(u.dailyLimit)}`);
-        if (u.monthlyLimit) out(`monthly limit ${String(u.monthlyLimit)}`);
-        if (u.resetIn) out(`resets in     ${String(u.resetIn)}`);
+        out(`credits used  ${String(u.creditsUsed)} / ${String(u.monthlyCredits)}`);
+        out(`credits left  ${String(u.creditsBalance)}`);
+        if (u.renewsAt) out(`renews at     ${String(u.renewsAt)}`);
       }
       break;
     }
@@ -231,7 +231,8 @@ async function main(): Promise<void> {
         const k = info as Record<string, unknown>;
         out(`valid         ${k.valid === true ? green('yes') : red('no')}`);
         out(`plan          ${String(k.plan)}`);
-        out(`daily usage   ${String(k.dailyUsage)} / ${String(k.dailyLimit)}`);
+        out(`credits used  ${String(k.creditsUsed)} / ${String(k.monthlyCredits)}`);
+        out(`credits left  ${String(k.creditsBalance)}`);
       }
       break;
     }

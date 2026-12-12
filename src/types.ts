@@ -21,7 +21,7 @@ export interface paths {
          * Call CleanMail through the Model Context Protocol
          * @description One endpoint that speaks JSON-RPC 2.0, the transport the Model Context Protocol uses. An agent connects, sends `initialize`, then `tools/list` to see the tools, then `tools/call` to use one.
          *
-         *     The tools are `verify_email` (check one address) and `check_domain` (the mail setup of a domain - DNS only, no address). A verification goes through the same path as POST /api/verify: the same rate limit, the same daily allowance and the same accounting. An MCP call is not a cheaper way into the service.
+         *     The tools are `verify_email` (check one address) and `check_domain` (the mail setup of a domain - DNS only, no address). A verification goes through the same path as POST /api/verify: the same rate limit, the same credit allowance and the same accounting. An MCP call is not a cheaper way into the service.
          *
          *     The API key goes in the `X-API-Key` header, or as `Authorization: Bearer <key>`. The catalogue is open: `initialize` and `tools/list` answer without a key, so a client can see the tools before it authenticates. A call does need one - without it the call is refused before anything is checked, so no allowance is spent.
          */
@@ -45,7 +45,7 @@ export interface paths {
          * Verify one email address
          * @description Runs a full check: SMTP delivery, MX records, DMARC and SPF, domain age, disposable, role-account, free-provider and spam-trap signals, plus a risk score.
          *
-         *     The catch-all probe runs on every plan on /api/verify and always on the batch endpoints, and never on /api/verify/quick or the demo endpoint. The `isCatchall` field is present when the domain was probed and absent when it was not - it is never reported as false when we did not ask.
+         *     The catch-all probe runs on every plan on /api/verify and always on the batch endpoints, and never on /api/verify/quick or the demo endpoint. The `isCatchall` field is present only when the answer is KNOWN: true after two independent accepts from a mail server that can tell a mailbox from a non-mailbox, false after the mail server refused a mailbox at this domain (the probe, or the address that was checked). It is absent when the domain was not probed, when the probe could not answer (a timeout or a refusal), and for a mail server that accepts every recipient - two accepted probes there prove nothing.
          */
         post: operations["verifyEmail"];
         delete?: never;
@@ -84,10 +84,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Verify up to 500 addresses in one request (one unit of the daily allowance per address)
+         * Verify up to 500 addresses in one request (one credit of the monthly allowance per address)
          * @description With `options.webhookId` the batch runs in the background and the response returns immediately with a batch id. Without it the request waits and returns a summary.
          *
-         *     This call spends the daily allowance: every address that gets an answer takes one unit of the plan's daily quota, exactly like a single check and exactly like a CSV upload. A check that did not answer - a timeout, a greylisted server, a broken connection - or that was answered from the verdict cache gives the unit back. If the day's allowance is already spent, the call is refused with 429 DAILY_LIMIT_EXCEEDED and nothing is checked. A batch that runs out of allowance in the middle stops where it is and is reported as partial: the results for the addresses it did check are returned, and the ones it did not check are named in `notProcessedEmails`, so they can be sent again another day. The batch rate limit, the machine's capacity and the fairness rule (one customer may hold at most 10 of a mail server's 20 places) still apply.
+         *     This call spends the monthly allowance: every address that gets an answer takes one credit of the plan's monthly balance, exactly like a single check and exactly like a CSV upload. A check that did not answer - a timeout, a greylisted server, a broken connection - or that was answered from the verdict cache gives the unit back. If the day's allowance is already spent, the call is refused with 429 DAILY_LIMIT_EXCEEDED and nothing is checked. A batch that runs out of allowance in the middle stops where it is and is reported as partial: the results for the addresses it did check are returned, and the ones it did not check are named in `notProcessedEmails`, so they can be sent again another day. The batch rate limit, the machine's capacity and the fairness rule (one customer may hold at most 10 of a mail server's 20 places) still apply.
          *
          *     The batch id of a background batch is also the job id: `GET /api/batch/status/{batchId}` shows how the batch went and `GET /api/batch/download/{batchId}` returns the results as a CSV, so the results are still reachable when the callback could not be delivered.
          */
@@ -286,7 +286,7 @@ export interface paths {
          * Upload a CSV of addresses
          * @description Accepts a multipart upload with a CSV file. The job runs in the background and the results are emailed to the account that owns the API key.
          *
-         *     Each address in the file uses one unit of the daily allowance, the same as a single check. A job that runs out of allowance stops where it is and is reported as partial - the rows it did check are still downloadable.
+         *     Each address in the file uses one credit of the monthly allowance, the same as a single check. A job that runs out of allowance stops where it is and is reported as partial - the rows it did check are still downloadable.
          *
          *     The results email always goes to the authenticated account. A recipient supplied by the client is ignored.
          *
@@ -863,12 +863,14 @@ export interface components {
             domainAge?: number | null;
             /** @description How long the check took, in milliseconds. */
             verificationTime?: number | null;
-            /** @description The domain accepts mail for every address. Present when the domain was probed: every plan on /api/verify, and always on the batch endpoints. Absent when it was not - on /api/verify/quick, on the demo endpoint, and whenever the check did not reach a 250. */
+            /** @description The domain accepts mail for every address. True only when two independent random addresses were both accepted AND the mail server can tell a mailbox from a non-mailbox - a mail server that accepts every recipient (Yahoo, AOL, Exchange Online and others) proves nothing, so the field is absent for those domains. False when the mail server refused a mailbox at this domain - the probe was refused, or the address that was checked was refused; a refusal that is about us (access denied, blocked) does not settle it. Present only when the answer is known: absent when the domain was not probed (on /api/verify/quick, on the demo endpoint) and when the probe could not answer (a timeout or a refusal). */
             isCatchall?: boolean;
-            /** @description Verifications used today. Only on POST /api/verify. */
-            dailyUsage?: number;
-            /** @description The daily allowance for the key's plan. Only on POST /api/verify. */
-            dailyLimit?: number;
+            /** @description Credits spent in this period. Only on POST /api/verify. */
+            creditsUsed?: number;
+            /** @description The credits left in the monthly balance. Only on POST /api/verify. */
+            creditsBalance?: number;
+            /** @description The credits the plan grants each period. Only on POST /api/verify. */
+            monthlyCredits?: number;
         };
         Error: {
             error: string;
@@ -968,7 +970,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited, or the daily allowance is used up. */
+            /** @description Rate limited, or the monthly credit allowance is used up. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1001,9 +1003,9 @@ export interface operations {
             /** @description The verification result. */
             200: {
                 headers: {
-                    /** @description The daily allowance of this plan. */
+                    /** @description The monthly credit grant of this plan. */
                     "X-RateLimit-Limit"?: number;
-                    /** @description How much of the daily allowance is left. */
+                    /** @description How many credits of the monthly allowance are left. */
                     "X-RateLimit-Remaining"?: number;
                     /** @description What this check cost: 1 for an answer, 0 when the mail server did not answer. You only pay for answers. */
                     "X-Cost"?: string;
@@ -1225,13 +1227,13 @@ export interface operations {
                         total?: number;
                         /** @description How many of the addresses were checked. */
                         processed?: number;
-                        /** @description How many were not checked, because the day's allowance ran out. */
+                        /** @description How many were not checked, because the credit allowance ran out. */
                         notProcessed?: number;
-                        /** @description True when the batch stopped because the day's allowance ran out. */
+                        /** @description True when the batch stopped because the credit allowance ran out. */
                         partial?: boolean;
-                        /** @description The addresses that were not checked. Send them again another day. */
+                        /** @description The addresses that were not checked. Send them again when the next grant arrives. */
                         notProcessedEmails?: string[];
-                        /** @description DAILY_LIMIT_REACHED when the batch stopped because the allowance ran out. */
+                        /** @description CREDITS_EXHAUSTED when the batch stopped because the credit allowance ran out. */
                         partialReason?: string;
                         deliverable?: number;
                         invalid?: number;
@@ -1383,10 +1385,11 @@ export interface operations {
                     "application/json": {
                         plan?: string;
                         totalUsage?: number;
-                        dailyUsage?: number;
-                        dailyLimit?: number;
-                        monthlyLimit?: number;
-                        resetIn?: string;
+                        creditsBalance?: number | null;
+                        creditsUsed?: number | null;
+                        creditsKnown?: boolean;
+                        monthlyCredits?: number;
+                        renewsAt?: string | null;
                     };
                 };
             };
@@ -1515,8 +1518,9 @@ export interface operations {
                         valid?: boolean;
                         plan?: string;
                         usage?: number;
-                        dailyUsage?: number;
-                        dailyLimit?: number;
+                        creditsUsed?: number;
+                        creditsBalance?: number | null;
+                        monthlyCredits?: number;
                     };
                 };
             };
