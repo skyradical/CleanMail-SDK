@@ -87,7 +87,7 @@ export interface paths {
          * Verify up to 500 addresses in one request (one credit of the monthly allowance per address)
          * @description With `options.webhookId` the batch runs in the background and the response returns immediately with a batch id. Without it the request waits and returns a summary.
          *
-         *     This call spends the monthly allowance: every address that gets an answer takes one credit of the plan's monthly balance, exactly like a single check and exactly like a CSV upload. A check that did not answer - a timeout, a greylisted server, a broken connection - or that was answered from the verdict cache gives the unit back. If the day's allowance is already spent, the call is refused with 429 DAILY_LIMIT_EXCEEDED and nothing is checked. A batch that runs out of allowance in the middle stops where it is and is reported as partial: the results for the addresses it did check are returned, and the ones it did not check are named in `notProcessedEmails`, so they can be sent again another day. The batch rate limit, the machine's capacity and the fairness rule (one customer may hold at most 10 of a mail server's 20 places) still apply.
+         *     This call spends the monthly allowance: every address that gets an answer takes one credit of the plan's monthly balance, exactly like a single check and exactly like a CSV upload. A check that did not answer - a timeout, a greylisted server, a broken connection - or that was answered from the verdict cache gives the unit back. If the credit allowance is already spent, the call is refused with 429 CREDITS_EXHAUSTED and nothing is checked. A batch that runs out of allowance in the middle stops where it is and is reported as partial: the results for the addresses it did check are returned, and the ones it did not check are named in `notProcessedEmails`, so they can be sent again another day. The batch rate limit, the machine's capacity and the fairness rule (one customer may hold at most 10 of a mail server's 20 places) still apply.
          *
          *     The batch id of a background batch is also the job id: `GET /api/batch/status/{batchId}` shows how the batch went and `GET /api/batch/download/{batchId}` returns the results as a CSV, so the results are still reachable when the callback could not be delivered.
          */
@@ -402,7 +402,7 @@ export interface paths {
         post?: never;
         /**
          * Delete one of this key's batch jobs
-         * @description Removes the job and the files it owns, including the results CSV. The usage history is kept: it is the record of what was verified and it is what the daily quota is counted from.
+         * @description Removes the job and the files it owns, including the results CSV. The usage history is kept: it is the record of what was verified and it is what the monthly credit allowance is counted from.
          *
          *     A job that is still running cannot be deleted. Cancel it first, then delete it.
          */
@@ -1062,7 +1062,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -1166,7 +1166,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -1288,7 +1288,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -1438,7 +1438,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -1569,7 +1569,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -1748,7 +1748,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -1853,7 +1853,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -1951,7 +1951,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -2073,7 +2073,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -2183,7 +2183,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -2293,7 +2293,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -2490,7 +2490,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -2590,7 +2590,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -2689,7 +2689,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -2864,7 +2864,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -2976,7 +2976,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -3080,7 +3080,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -3184,7 +3184,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -3290,7 +3290,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -3435,7 +3435,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */
@@ -3616,7 +3616,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited - the per-second limiter or the daily quota was reached. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
             429: {
                 headers: {
                     /** @description How many seconds to wait before trying again. */

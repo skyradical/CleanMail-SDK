@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.10 - 2026-12-12
+
+- The published wording is finished: the refusal says that the credit
+  allowance of the plan is used up, and the machine-readable text no
+  longer speaks of a daily quota. The snapshot and the types are
+  regenerated from the live specification.
+
 ## 0.1.9 - 2026-12-12
 
 - **The allowance is a monthly credit balance, not a daily quota.** Every
