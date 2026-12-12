@@ -5,6 +5,7 @@ TypeScript SDK and command line client for the [CleanMail](https://cleanmail.dev
 [![npm version](https://img.shields.io/npm/v/cleanmail-sdk)](https://www.npmjs.com/package/cleanmail-sdk)
 [![license](https://img.shields.io/npm/l/cleanmail-sdk)](https://github.com/skyradical/CleanMail-SDK/blob/main/LICENSE)
 [![CI](https://github.com/skyradical/CleanMail-SDK/actions/workflows/ci.yml/badge.svg)](https://github.com/skyradical/CleanMail-SDK/actions/workflows/ci.yml)
+[![Tested daily by ConnectorRank](https://get-agent-router.com/b/io.github.skyradical/cleanmail.svg)](https://get-agent-router.com/c/io.github.skyradical/cleanmail)
 
 **CleanMail** answers one question: is this address deliverable? It looks up the domain's
 mail exchangers and opens an SMTP connection to read the reply code.
@@ -14,7 +15,7 @@ mail exchangers and opens an SMTP connection to read the reply code.
 - MX lookup + SMTP handshake - no mail is delivered
 - Detects **76** disposable domains, **49** role prefixes, **50** free providers and **8** known spam traps
 - Risk score from 0 to 100
-- **Free plan: 1,500 verifications a month**, no credit card. New accounts start on Starter (9,000 a month), which is currently free until further notice. The allowance is a credit balance: it is granted once every 30 days, what is left rolls over (up to two months' worth), and only an answer that came costs a credit. **The key is emailed to the confirmed address**: the signup response carries a verification code, not a key, so a key is never mailed to an inbox that has not proved it owns the account.
+- **Free plan: 1,500 verifications a month** (50 a day, no rollover), no credit card. New accounts start on the free plan. Starter is $9 a month (9,000 a month). The allowance is a credit balance: it is granted once every 30 days, the paid plans roll what is left over (up to two months' worth), and only an answer that came costs a credit. **The key is emailed to the confirmed address**: the signup response carries a verification code, not a key, so a key is never mailed to an inbox that has not proved it owns the account.
 - A free browser validator, no signup: **[cleanmail.dev/email-validator.html](https://cleanmail.dev/email-validator.html)**
 
 ## Why this SDK
@@ -224,6 +225,14 @@ npm run test:live # talks to production
 - Free email validator: https://cleanmail.dev/email-validator.html
 - OpenAPI description: https://cleanmail.dev/openapi.json
 - Postman collection: https://cleanmail.dev/postman_collection.json
+
+## Directory listing
+
+This server is listed and checked daily by [ConnectorRank](https://get-agent-router.com/c/io.github.skyradical/cleanmail).
+
+```
+connectorrank-verify=cmk-d3410ab38e8bc0cf90e3b75680fba8da
+```
 
 ## License
 
