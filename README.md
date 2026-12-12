@@ -231,7 +231,7 @@ npm run test:live # talks to production
 This server is listed and checked daily by [ConnectorRank](https://get-agent-router.com/c/io.github.skyradical/cleanmail).
 
 ```
-connectorrank-verify=cmk-d3410ab38e8bc0cf90e3b75680fba8da
+connectorrank-verify=2VMHABCIY6FFCGEF2COXEP7K
 ```
 
 ## License
