@@ -295,6 +295,19 @@ export class CleanMailClient {
     );
   }
 
+  /**
+   * Ask the published documentation a question, with the question in the
+   * request body.
+   *
+   * This is the POST form of `searchDocs`. The GET form carries the
+   * question in the query string; the POST form keeps it in the body,
+   * which is the better shape for a question that may contain characters
+   * a URL does not like. The answer is the same either way.
+   */
+  async searchDocsPost(body: Body<'searchDocsPost'>, options?: RequestOptions): Promise<Ok<'searchDocsPost'>> {
+    return this.#request({ method: 'POST', path: '/.well-known/search', auth: 'none', json: body }, options);
+  }
+
   /** Check whether an API key is valid, and what it may do. */
   async inspectApiKey(key: string, options?: RequestOptions): Promise<Ok<'inspectApiKey'>> {
     return this.#request({ method: 'GET', path: `/api/key/${encodeURIComponent(key)}`, auth: 'none' }, options);
@@ -303,6 +316,73 @@ export class CleanMailClient {
   /** Liveness check. */
   async health(options?: RequestOptions): Promise<Ok<'health'>> {
     return this.#request({ method: 'GET', path: '/health', auth: 'none' }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Service status
+  // ---------------------------------------------------------------------
+
+  /**
+   * The machine-readable health of the service.
+   *
+   * `ok`, `degraded` or `down`, with whatever is open. It carries no
+   * customer data and needs no API key.
+   */
+  async supportStatus(options?: RequestOptions): Promise<Ok<'supportStatus'>> {
+    return this.#request({ method: 'GET', path: '/api/support/status', auth: 'none' }, options);
+  }
+
+  /**
+   * The same health answer as plain text: one line per open alert, or
+   * `ok - nothing is open`.
+   *
+   * This route answers text, not JSON, so the answer comes back as a
+   * string.
+   */
+  async supportStatusText(options?: RequestOptions): Promise<Ok<'supportStatusText'> | string> {
+    return this.#request({ method: 'GET', path: '/api/support/status.txt', auth: 'none', raw: true }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Extracting addresses
+  // ---------------------------------------------------------------------
+
+  /**
+   * Pull the email addresses out of a block of text.
+   *
+   * This FINDS addresses; it does not check them. Use `verifyEmail` for
+   * that - this call never talks to a mail server.
+   */
+  async extractEmails(body: Body<'extractEmails'>, options?: RequestOptions): Promise<Ok<'extractEmails'>> {
+    return this.#request({ method: 'POST', path: '/api/extract', auth: 'apiKey', json: body }, options);
+  }
+
+  /**
+   * Pull the addresses out of a text without an API key.
+   *
+   * This is the free path, and it is rate limited per network address.
+   * Like `extractEmails`, it only finds addresses - it does not check
+   * them.
+   */
+  async demoExtractEmails(
+    body: Body<'demoExtractEmails'>,
+    options?: RequestOptions,
+  ): Promise<Ok<'demoExtractEmails'>> {
+    return this.#request({ method: 'POST', path: '/api/demo/extract', auth: 'none', json: body }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // GitHub sign-in
+  // ---------------------------------------------------------------------
+
+  /**
+   * Whether this deployment has the GitHub sign-in door open.
+   *
+   * A client asks this before it offers a GitHub button, so the button is
+   * never rendered and then taken away.
+   */
+  async githubAuthStatus(options?: RequestOptions): Promise<Ok<'githubAuthStatus'>> {
+    return this.#request({ method: 'GET', path: '/auth/github/status', auth: 'none' }, options);
   }
 
   // ---------------------------------------------------------------------
@@ -486,5 +566,17 @@ export class CleanMailClient {
    */
   async getBillingPortal(options?: RequestOptions): Promise<Ok<'getBillingPortal'>> {
     return this.#request({ method: 'GET', path: '/api/billing/portal', auth: 'session' }, options);
+  }
+
+  /**
+   * The bought credits of the signed-in account, and the price of one pack.
+   *
+   * A credit pack is a ONE-OFF purchase of extra credits, apart from any
+   * plan: it does not renew, it does not change the plan of the account,
+   * and it does not cancel. The bought credits are in their own pile, they
+   * never expire, and they are spent after the monthly allowance.
+   */
+  async getBillingTopup(options?: RequestOptions): Promise<Ok<'getBillingTopup'>> {
+    return this.#request({ method: 'GET', path: '/api/billing/topup', auth: 'session' }, options);
   }
 }

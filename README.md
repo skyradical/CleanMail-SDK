@@ -63,6 +63,31 @@ console.log(result.riskLevel);    // low | medium | high
 
 `deliverable` is true when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - Yahoo, AOL and (sometimes) Microsoft do this on purpose, so a stranger cannot learn which of their mailboxes are real. For those, the answer is `reason: 'accepted'` with `existenceConfirmed: false`: the provider took the recipient, and the mailbox was never confirmed. A local part that looks like a known probe address (`test@`, `spam@`, `bulk@`, ...) is reported as `reason: 'spam_trap'` with a risk score of 100, and the domain facts are still reported.
 
+### Finding addresses, and asking the service how it is
+
+Two more things the API does, and they are deliberately different from a check.
+
+```ts
+// FIND the addresses in a block of text. This never talks to a mail
+// server, so it costs nothing from the allowance and it says nothing
+// about whether the addresses work.
+const found = await cleanmail.extractEmails({ text: 'write to a@example.org' });
+
+// The same thing without a key, on the free lane.
+const free = await cleanmail.demoExtractEmails({ text: 'write to a@example.org' });
+
+// How the service is doing. 'ok', 'degraded' or 'down', with whatever is
+// open. It carries no customer data.
+const health = await cleanmail.supportStatus();
+
+// The same answer as plain text, one line per open alert.
+const lines = await cleanmail.supportStatusText();
+```
+
+`extractEmails` and `demoExtractEmails` **find** addresses; they do not **check**
+them. Use `verifyEmail` for that. The free lane is limited per network address,
+so a client that leans on it should read the refusal.
+
 ### Batch verification
 
 ```ts
@@ -201,7 +226,8 @@ The API key is read from `--key`, then `CLEANMAIL_API_KEY`, then `~/.cleanmail/c
 | Enterprise | 600,000 | — |
 
 Rate limits are the aggregate across the four API workers. New accounts start on the
-Starter plan, which is currently free until further notice. Requesting a plan change is a
+**Free** plan - 1,500 credits a month, plus 50 a day from that allowance - and
+Starter is a paid plan at $9 a month. Requesting a plan change is a
 one-liner with the API - see [the docs](https://cleanmail.dev/docs.html).
 
 ## How this stays in sync with the API

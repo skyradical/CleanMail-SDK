@@ -98,6 +98,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull the email addresses out of a file or a block of text
+         * @description Reads the addresses out of text the customer has - a CSV, a text export, a spreadsheet saved as text - and answers with the addresses and the counts that describe them. The text is sent in one of two ways: as a file in the `file` field of a multipart form, or as `{"text": "..."}` in a JSON body.
+         *
+         *     This call costs nothing. It makes no mail-server request and it settles nothing, so by the rule the service keeps - only a settled answer is worth a credit - it spends no credit and it does not touch the free plan's daily cap. A customer whose credits are used up may still clean their list. The answer says so in the `X-Cost` header and in the `cost` field.
+         *
+         *     It does NOT verify. An address it returns has not been checked; it is only an address that was found in the text. To check them, post the `emails` array to POST /api/verify/batch - that call is the one that spends credits.
+         *
+         *     It does not fetch anything either: there is no URL to fetch, only text the customer has. A file may be up to 0MB and a pasted text up to 2mb, and at most 1,000,000 characters of it are read, and at most 250,000 addresses are returned.
+         *
+         *     The counts describe the whole text, not only the part that was returned: `total_matches` is every address-shaped thing found, `unique_count` is how many are different, `duplicates` is how many were seen again, `unusable` is how many matched the shape but were not addresses, `domains_found` is how many different domains they are on, and `top_domains` names the busiest ten. `truncated` is true when the text was longer than the limit that was read.
+         */
+        post: operations["extractEmails"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demo/verify": {
         parameters: {
             query?: never;
@@ -114,6 +142,28 @@ export interface paths {
          *     The address is not stored: it is replaced by a keyed one-way hash. The domain, the result, the IP address and the flags are kept for operational filtering.
          */
         post: operations["demoVerifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demo/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull the addresses out of a text without an API key
+         * @description The free demo path of the extractor, the one the public extractor page uses. No API key is needed. It is rate limited to about 30 requests a minute and 5,000 a day per IP address, it reads at most 1,000,000 characters of the text, and it spends no credit, because it settles nothing.
+         *
+         *     It finds the addresses and it does not check them. No mail server is contacted, so nothing in the answer says whether a mailbox exists. To check them, use POST /api/verify.
+         */
+        post: operations["demoExtractEmails"];
         delete?: never;
         options?: never;
         head?: never;
@@ -191,6 +241,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/support/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The machine-readable health of the service
+         * @description Answers whether anything is open right now: `ok`, `degraded` or `down`, with the open alerts and when each was first and last seen.
+         *
+         *     It needs no API key and it returns no customer data - the alerts are about the service, not about the people using it. It is never cached, so the answer is about now. If the database cannot be reached the endpoint answers 503 and says so, rather than reporting that everything is fine when it cannot see.
+         */
+        get: operations["supportStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/support/status.txt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The same health answer, as plain text
+         * @description One line for a log or a ping that only reads text: `ok - nothing is open`, or the open alerts one per line. The same answer as GET /api/support/status, in a shape a shell script can read.
+         *
+         *     It needs no API key and it returns no customer data.
+         */
+        get: operations["supportStatusText"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/github/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the GitHub sign-in door is open
+         * @description Answers whether a customer may sign in with GitHub on this deployment. The server has to be configured for it first, so a client asks this endpoint and only shows the GitHub button when the answer says the door is open - the button is never rendered and then taken away.
+         *
+         *     It needs no API key.
+         */
+        get: operations["githubAuthStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start a sign-in with GitHub (the browser is redirected to GitHub)
+         * @description Redirects the browser to GitHub, which asks the customer to allow the sign-in, and then sends the browser back to /auth/github/callback. It is a browser route, not an API call: a client follows the redirect rather than reading a body.
+         *
+         *     The state is single-use and short-lived. It needs no API key, but it is refused when the deployment has no GitHub sign-in configured.
+         */
+        get: operations["githubAuthStart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/github/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish a sign-in with GitHub (the browser is redirected back)
+         * @description The route GitHub sends the browser back to. It reads the one-time state, exchanges the code for the account, links the GitHub identity to the matching CleanMail account, and then hands the browser a session.
+         *
+         *     The token rides in the URL fragment, not in the query string, so it does not land in a server log or in the browser's history. The state is single-use: a callback that arrives twice is refused the second time.
+         *
+         *     It needs no API key.
+         */
+        get: operations["githubAuthCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/.well-known/search": {
         parameters: {
             query?: never;
@@ -208,7 +370,13 @@ export interface paths {
          */
         get: operations["searchDocs"];
         put?: never;
-        post?: never;
+        /**
+         * Search the published documentation, with the question in the body
+         * @description The QUERY method of the Search for Agents endpoint: the question travels in the request body, as plain text or as `{"q": "..."}`, and the answer is the same matching passages the GET form returns.
+         *
+         *     It is a read-only lookup over an in-memory index of the published pages: it writes nothing, touches no database, and needs no API key. The question may be at most 200 characters, and the answer holds up to 8 passages.
+         */
+        post: operations["searchDocsPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -445,7 +613,7 @@ export interface paths {
         put?: never;
         /**
          * Create an account
-         * @description Creates the account and emails a six digit confirmation code to the address. The account cannot sign in and its API key is refused until that code is confirmed, so nobody can hold an account for an address they do not own. New accounts start on the Starter plan, which is free until further notice.
+         * @description Creates the account and emails a six digit confirmation code to the address. The account cannot sign in and its API key is refused until that code is confirmed, so nobody can hold an account for an address they do not own. New accounts start on the free plan, which allows 50 verifications a day, up to 1,500 a month, and nothing carries over. Starter is a paid plan.
          */
         post: operations["signup"];
         delete?: never;
@@ -748,6 +916,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/topup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The bought credits of the signed-in account, and the price of one pack
+         * @description A credit pack is a ONE-OFF purchase of extra credits, apart from any plan: it is not a subscription, it does not renew, and it does not change the plan of the account. The bought credits are in their own pile, they never expire, they are spent after the monthly allowance, and the daily limit of a plan (the free plan's fifty a day) applies to the monthly allowance only. Any account can buy a pack, the free plan included. Takes the session token from POST /auth/login, not an API key. The balance is read without renewing the account.
+         */
+        get: operations["getBillingTopup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/billing/portal": {
         parameters: {
             query?: never;
@@ -869,6 +1057,10 @@ export interface components {
             creditsUsed?: number;
             /** @description The credits left in the monthly balance. Only on POST /api/verify. */
             creditsBalance?: number;
+            /** @description The bought credits, in their own pile. They never expire and the daily limit of the plan does not apply to them. Only on POST /api/verify. */
+            creditsTopup?: number;
+            /** @description What the account can still spend: the monthly balance plus the bought credits. Only on POST /api/verify. */
+            creditsAvailable?: number;
             /** @description The credits the plan grants each period. Only on POST /api/verify. */
             monthlyCredits?: number;
         };
@@ -970,7 +1162,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited, or the monthly credit allowance is used up. */
+            /** @description Rate limited, or the monthly credit allowance is used up (the code CREDITS_EXHAUSTED; the free plan's fifty credits a day run out first, with the code DAILY_CAP_REACHED). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1319,6 +1511,142 @@ export interface operations {
             };
         };
     };
+    extractEmails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The text to read the addresses out of. */
+                    text: string;
+                    /**
+                     * @description When true, an address seen twice is listed once. The counts still say how many times it appeared.
+                     * @default true
+                     */
+                    deduplicate?: boolean;
+                    /**
+                     * @description When true, addresses are lowercased.
+                     * @default true
+                     */
+                    lowercase?: boolean;
+                    /**
+                     * @description When true, addresses on throwaway mail providers are left out.
+                     * @default false
+                     */
+                    exclude_disposable?: boolean;
+                    /**
+                     * @description When true, addresses on free mail providers are left out.
+                     * @default false
+                     */
+                    exclude_free_provider?: boolean;
+                    /** @description How many addresses to return. The counts still describe the whole text. */
+                    limit?: number;
+                };
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The file to read. Up to 10MB. Any text file will do - the name of the file does not matter.
+                     */
+                    file: string;
+                    /** @default true */
+                    deduplicate?: boolean;
+                    /** @default true */
+                    lowercase?: boolean;
+                    /** @default false */
+                    exclude_disposable?: boolean;
+                    /** @default false */
+                    exclude_free_provider?: boolean;
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The addresses found, and the counts that describe them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        /** @description How many addresses are in the answer. */
+                        count?: number;
+                        /** @description The addresses, in the order they first appear. Post this to POST /api/verify/batch to check them. */
+                        emails?: string[];
+                        stats?: {
+                            total_matches?: number;
+                            unique_count?: number;
+                            duplicates?: number;
+                            unusable?: number;
+                            domains_found?: number;
+                            top_domains?: {
+                                domain?: string;
+                                count?: number;
+                            }[];
+                        };
+                        /** @description True when the text was longer than the limit that was read. */
+                        truncated?: boolean;
+                        source?: {
+                            type?: string;
+                            name?: string | null;
+                            bytes?: number;
+                        };
+                        /** @description Always 0. This call spends no credit. */
+                        cost?: number;
+                    };
+                };
+            };
+            /** @description Nothing was sent, the text was empty, the file was not text, or the body could not be read. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No API key was sent. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The key is not valid, the key is blocked, the account is blocked, or the account has not verified its email address yet. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The file is larger than 10MB, or the pasted text is larger than 2MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - 60 calls a minute for one key. A spent credit allowance does NOT refuse this call, because it costs nothing. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     demoVerifyEmail: {
         parameters: {
             query?: never;
@@ -1367,6 +1695,87 @@ export interface operations {
             };
         };
     };
+    demoExtractEmails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The text to read the addresses out of. */
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The addresses found, and the counts that describe them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        /** @description How many addresses are in the answer. */
+                        count?: number;
+                        /** @description The addresses, in the order they first appear. They have NOT been checked. */
+                        emails?: string[];
+                        stats?: {
+                            total_matches?: number;
+                            unique_count?: number;
+                            duplicates?: number;
+                            unusable?: number;
+                            domains_found?: number;
+                            top_domains?: {
+                                domain?: string;
+                                count?: number;
+                            }[];
+                        };
+                        /** @description True when the text was longer than the limit that was read. */
+                        truncated?: boolean;
+                        source?: {
+                            type?: string;
+                            name?: string | null;
+                            bytes?: number;
+                        };
+                        /** @description Always 0. This call spends no credit. */
+                        cost?: number;
+                        demo?: boolean;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the text is missing or empty. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - about 30 a minute or 5,000 a day, per IP address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable - the service can be paused for maintenance (the code SERVICE_MAINTENANCE). A paused answer carries a Retry-After header. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getUsage: {
         parameters: {
             query?: never;
@@ -1387,6 +1796,10 @@ export interface operations {
                         totalUsage?: number;
                         creditsBalance?: number | null;
                         creditsUsed?: number | null;
+                        /** @description The credits that were bought apart from a plan. They are in their own pile, they never expire, and they are spent after the monthly allowance. */
+                        creditsTopup?: number | null;
+                        /** @description What the account can still spend: the monthly balance plus the bought credits. */
+                        creditsAvailable?: number | null;
                         creditsKnown?: boolean;
                         monthlyCredits?: number;
                         renewsAt?: string | null;
@@ -1624,6 +2037,160 @@ export interface operations {
             };
         };
     };
+    supportStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is open right now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status?: "ok" | "degraded" | "down";
+                        checkedAt?: string;
+                        alertCount?: number;
+                        alerts?: Record<string, never>[];
+                    };
+                };
+            };
+            /** @description The status endpoint could not reach the database, so it cannot say the service is fine. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    supportStatusText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The health of the service, as plain text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description The status endpoint could not reach the database, so it cannot say the service is fine. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    githubAuthStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether GitHub sign-in is available here. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        clientId?: string;
+                    };
+                };
+            };
+        };
+    };
+    githubAuthStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The browser is redirected to GitHub. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description GitHub sign-in is not configured on this deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    githubAuthCallback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The browser is redirected to the signed-in page. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The state was missing, unknown or already used. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description GitHub sign-in is not configured on this deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     searchDocs: {
         parameters: {
             query?: {
@@ -1659,6 +2226,41 @@ export interface operations {
             };
             /** @description The QUERY method is not allowed on this path. */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    searchDocsPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    q?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The matching passages, as Markdown or as JSON. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description The body was not a question the endpoint could read. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3823,6 +4425,53 @@ export interface operations {
                             scheduledAt?: string;
                             updatedAt?: string;
                         };
+                    };
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBillingTopup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bought credits and the pack. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        topup?: number | null;
+                        topupTotal?: number | null;
+                        credits: number;
+                        priceUsd: number;
+                        priceId?: string | null;
+                        available: boolean;
+                        description?: string;
+                        plain?: string;
                     };
                 };
             };

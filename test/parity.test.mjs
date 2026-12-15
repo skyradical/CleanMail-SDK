@@ -36,6 +36,15 @@ const NOT_CALLABLE = new Set([
   // Protocol. This server is stateless and offers no stream: the route
   // always answers 405. A method for it would be a method that cannot work.
   'GET /mcp',
+  // GET /auth/github and GET /auth/github/callback are the two halves of a
+  // BROWSER sign-in: the first sends the browser to GitHub, the second is
+  // where GitHub sends it back with a one-time code. A library cannot follow
+  // a browser redirect and collect the session cookie that comes out of it,
+  // so a method for them would be a method that cannot work. The question a
+  // client CAN ask - is the door open at all - is answered by
+  // GET /auth/github/status, which the client calls as githubAuthStatus().
+  'GET /auth/github',
+  'GET /auth/github/callback',
 ]);
 
 /** Every operation the spec documents, as `METHOD /path`. */
@@ -102,6 +111,12 @@ test('the client calls every documented operation, and only documented ones', as
   await client.getMe();
   await client.getApiKey();
   await client.exportAccount();
+  await client.searchDocsPost({ q: 'how much does a batch cost' });
+  await client.supportStatus();
+  await client.supportStatusText();
+  await client.extractEmails({ text: 'write to a@example.org' });
+  await client.demoExtractEmails({ text: 'write to a@example.org' });
+  await client.githubAuthStatus();
   await client.startProfileUpdate({ email: 'a@example.org' });
   await client.confirmProfileUpdate({ code: '123456' });
   await client.changePassword({ currentPassword: 'x'.repeat(12), newPassword: 'y'.repeat(12) });
@@ -112,6 +127,7 @@ test('the client calls every documented operation, and only documented ones', as
   await client.deleteBatchJobs();
   await client.getBillingSubscription();
   await client.getBillingPortal();
+  await client.getBillingTopup();
   await client.mcpCall({
     jsonrpc: '2.0',
     id: 1,

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.11 - 2026-12-15
+
+- **The SDK catches up with the published API.** The live description had
+  grown nine operations the client did not know about, and the test that
+  checks the two against each other has been failing since 2026-12-12.
+  The snapshot and the types are regenerated from the live description,
+  and the client grows the methods for the seven that a library can
+  actually call: `extractEmails`, `demoExtractEmails`, `searchDocsPost`,
+  `supportStatus`, `supportStatusText`, `githubAuthStatus` and
+  `getBillingTopup`.
+- **The two browser redirects are recorded, not faked.** `GET /auth/github`
+  and `GET /auth/github/callback` are the halves of a browser sign-in: a
+  library cannot follow the redirect and collect the session cookie that
+  comes out of it, so they are listed in the test's `NOT_CALLABLE` set with
+  the reason, instead of becoming methods that could never work. The
+  question a client can ask - is the door open at all - is answered by
+  `githubAuthStatus()`.
+- **The plan table in the README was out of date.** New accounts start on
+  the **Free** plan, and Starter is a paid plan at $9 a month; the README
+  still said Starter was free.
+
 ## 0.1.10 - 2026-12-12
 
 - The published wording is finished: the refusal says that the credit

@@ -100,10 +100,38 @@ function assertMatchesSpec(result) {
   assert.deepEqual(problems, [], `the API broke its own contract: ${problems.join('; ')}`);
 }
 
+/**
+ * A dropped connection is not a broken contract.
+ *
+ * This file talks to production over a phone's mobile connection, which
+ * fails now and then for reasons that have nothing to do with the API
+ * keeping its promises. So a TRANSPORT failure is retried. A wrong answer
+ * is never retried: that is the thing this file exists to catch, and
+ * retrying it would only make the failure arrive later.
+ */
+async function withRetry(fn, attempts = 3) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      last = error;
+      const transport =
+        (error instanceof CleanMailError && (error.code === 'ENETWORK' || error.code === 'ETIMEDOUT')) ||
+        (!(error instanceof CleanMailError) && error?.name === 'TypeError');
+      if (!transport) throw error;
+      if (attempt < attempts) {
+        await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+      }
+    }
+  }
+  throw last;
+}
+
 test('the live OpenAPI description has not drifted from the snapshot', async (t) => {
   let live;
   try {
-    const response = await fetch(`${BASE_URL}/openapi.json`);
+    const response = await withRetry(() => fetch(`${BASE_URL}/openapi.json`));
     if (!response.ok) {
       t.skip(`the live spec is not reachable right now (HTTP ${response.status})`);
       return;
@@ -132,7 +160,7 @@ test('a live verification returns only documented fields', async (t) => {
   const client = new CleanMailClient({ baseUrl: BASE_URL });
   let result;
   try {
-    result = await client.demoVerifyEmail({ email: SAFE_EMAIL });
+    result = await withRetry(() => client.demoVerifyEmail({ email: SAFE_EMAIL }));
   } catch (error) {
     if (error instanceof CleanMailError && error.status === 429) {
       t.skip('the demo endpoint is rate limited right now');
@@ -156,10 +184,20 @@ test('a live verification returns only documented fields', async (t) => {
   assertMatchesSpec(result);
 });
 
-test('a bad API key is refused with 403', async () => {
+test('a bad API key is refused with 403', async (t) => {
   const client = new CleanMailClient({ apiKey: 'cm_definitely_not_a_real_key', baseUrl: BASE_URL });
+  let failure;
+  try {
+    await withRetry(() => client.getUsage());
+  } catch (error) {
+    failure = error;
+  }
+  if (failure && failure.code === 'ENETWORK') {
+    t.skip('the API could not be reached to check the refusal');
+    return;
+  }
   await assert.rejects(
-    () => client.getUsage(),
+    () => Promise.reject(failure),
     (error) => {
       assert.ok(error instanceof CleanMailError);
       assert.equal(error.status, 403);
@@ -176,7 +214,7 @@ test('the paid path returns the documented verification result', async (t) => {
     return;
   }
   const client = new CleanMailClient({ apiKey, baseUrl: BASE_URL });
-  const result = await client.verifyEmail({ email: SAFE_EMAIL });
+  const result = await withRetry(() => client.verifyEmail({ email: SAFE_EMAIL }));
   const undocumented = Object.keys(result).filter((key) => !documentedFields().includes(key));
   assert.deepEqual(undocumented, [], `the API returned undocumented fields: ${undocumented.join(', ')}`);
   assert.equal(result.email, SAFE_EMAIL);
@@ -186,8 +224,8 @@ test('the paid path returns the documented verification result', async (t) => {
 
 test('the health and features routes answer', async () => {
   const client = new CleanMailClient({ baseUrl: BASE_URL });
-  const health = await client.health();
+  const health = await withRetry(() => client.health());
   assert.ok(health.status);
-  const features = await client.getFeatures();
+  const features = await withRetry(() => client.getFeatures());
   assert.ok(Array.isArray(features.features));
 });
