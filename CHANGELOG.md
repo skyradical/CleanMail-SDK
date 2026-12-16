@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.13 - 2026-12-16
+
+- **The agent string now carries the real version.** The client sent
+  `cleanmail-sdk/0.1.0` while the package was 0.1.12 - a version typed
+  into the source next to the one that is generated. It is now read from
+  the generated version file, so the service sees the version of the
+  package it is actually running. No method changed.
+
 ## 0.1.12 - 2026-12-16
 
 - **The published file size is the size the service accepts.** The

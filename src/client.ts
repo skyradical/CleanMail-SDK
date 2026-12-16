@@ -1,5 +1,6 @@
 import type { operations } from './types.js';
 import { CleanMailError } from './errors.js';
+import { SDK_VERSION } from './version.js';
 
 /** The 200 response body of one operation, straight from the published spec. */
 export type Ok<K extends keyof operations> =
@@ -83,7 +84,10 @@ export class CleanMailClient {
     this.#timeout = options.timeout ?? DEFAULT_TIMEOUT;
     this.#headers = options.headers ?? {};
     this.#fetch = options.fetch ?? globalThis.fetch;
-    this.#userAgent = options.userAgent ?? 'cleanmail-sdk/0.1.0 (+https://cleanmail.dev)';
+    // The version comes from the generated file, so the agent string the
+    // service sees can never be a version this package is not. It used to
+    // say "cleanmail-sdk/0.1.0" while the package was 0.1.12.
+    this.#userAgent = options.userAgent ?? `cleanmail-sdk/${SDK_VERSION} (+https://cleanmail.dev)`;
   }
 
   /** A copy of this client with a different API key. */
