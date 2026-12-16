@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.12 - 2026-12-16
+
+- **The published file size is the size the service accepts.** The
+  snapshot carried "a file may be up to 0MB" - the description generator
+  read the byte count, stopped at the first number of `10 * 1024 * 1024`
+  and divided it. The API now states the limit in megabytes and derives
+  the bytes from it, and the snapshot and the types are regenerated from
+  the live description, so they say 10MB. No method changed.
+
 ## 0.1.11 - 2026-12-15
 
 - **The SDK catches up with the published API.** The live description had

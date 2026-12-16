@@ -115,7 +115,7 @@ export interface paths {
          *
          *     It does NOT verify. An address it returns has not been checked; it is only an address that was found in the text. To check them, post the `emails` array to POST /api/verify/batch - that call is the one that spends credits.
          *
-         *     It does not fetch anything either: there is no URL to fetch, only text the customer has. A file may be up to 0MB and a pasted text up to 2mb, and at most 1,000,000 characters of it are read, and at most 250,000 addresses are returned.
+         *     It does not fetch anything either: there is no URL to fetch, only text the customer has. A file may be up to 10MB and a pasted text up to 2mb, and at most 1,000,000 characters of it are read, and at most 250,000 addresses are returned.
          *
          *     The counts describe the whole text, not only the part that was returned: `total_matches` is every address-shaped thing found, `unique_count` is how many are different, `duplicates` is how many were seen again, `unusable` is how many matched the shape but were not addresses, `domains_found` is how many different domains they are on, and `top_domains` names the busiest ten. `truncated` is true when the text was longer than the limit that was read.
          */
