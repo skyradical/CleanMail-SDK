@@ -111,9 +111,12 @@ const skipped = await cleanmail.downloadBatchSkipped(job.jobId!);
 
 ### Catch-all detection
 
-Catch-all probing is **plan-gated**: it runs on `POST /api/verify` for the **Pro** and
-**Business** plans, and it always runs on batch verification. It does not run on
-`/api/verify/quick` or on the free demo endpoint.
+Catch-all probing runs on **every plan**: `POST /api/verify` returns `isCatchall` for Free
+accounts exactly as it does for paid ones, and it always runs on batch verification. It does
+not run on `/api/verify/quick` or on the free demo endpoint (`/api/demo/verify`), so those two
+answers never carry the field.
+
+Greylist detection is different: it is paid-plan only and starts at **Pro**.
 
 ### Webhooks
 
@@ -122,9 +125,10 @@ await cleanmail.registerWebhook({ url: 'https://your-app.example/cleanmail' });
 const { webhooks } = await cleanmail.listWebhooks();
 ```
 
-> Registrations are currently held per API worker and are lost when the service restarts.
-> Register the webhook again after a restart, and check the delivery logs if a callback
-> does not arrive.
+> Registrations are stored in CleanMail's database, not in a worker process. Every worker
+> reads the same registry, so a `webhookId` you register works on any of them, and the
+> registration is still there after a restart. Check the delivery logs if a callback does
+> not arrive.
 
 ### Errors
 

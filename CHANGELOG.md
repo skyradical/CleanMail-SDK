@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.14 - 2026-12-17
+
+- **The README now says what the service does.**
+  - Catch-all probing is not plan-gated: `POST /api/verify` returns
+    `isCatchall` on every plan, Free included, and it always runs on
+    batch verification. The README claimed it was Pro and Business only.
+    Greylist detection IS paid-only, from Pro up - that part was right.
+  - Webhook registrations are stored in the service's database, shared by
+    every worker, and survive a restart. The README claimed they were held
+    per API worker and were lost on restart. They are not.
+  - No method changed.
+
 ## 0.1.13 - 2026-12-16
 
 - **The agent string now carries the real version.** The client sent
