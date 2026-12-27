@@ -45,6 +45,12 @@ const NOT_CALLABLE = new Set([
   // GET /auth/github/status, which the client calls as githubAuthStatus().
   'GET /auth/github',
   'GET /auth/github/callback',
+  // POST /api/csp-report is how a BROWSER reports a broken
+  // Content-Security-Policy: the browser sends the report when it finds
+  // a directive it could not obey. A library has no policy to break and
+  // no violation to report, so a method for it would be a method with
+  // nothing to do.
+  'POST /api/csp-report',
 ]);
 
 /** Every operation the spec documents, as `METHOD /path`. */
@@ -128,6 +134,17 @@ test('the client calls every documented operation, and only documented ones', as
   await client.getBillingSubscription();
   await client.getBillingPortal();
   await client.getBillingTopup();
+  await client.createCheckout({ plan: 'starter' });
+  await client.readCheckoutCode('code-1');
+  await client.getMfaState();
+  await client.setupMfa({ setupToken: 'setup-1' });
+  await client.enableMfa({ setupToken: 'setup-1', code: '123456' });
+  await client.verifyMfa({ challenge: 'challenge-1', code: '123456' });
+  await client.disableMfa({ password: 'x'.repeat(12), code: '123456' });
+  await client.resetMfa({ userId: 1, password: 'x'.repeat(12) });
+  await client.logout();
+  await client.recheckBatchJob('job-1');
+  await client.createBatchDownloadTicket({ jobId: 'job-1' });
   await client.mcpCall({
     jsonrpc: '2.0',
     id: 1,

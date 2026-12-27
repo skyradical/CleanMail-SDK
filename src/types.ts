@@ -21,7 +21,7 @@ export interface paths {
          * Call CleanMail through the Model Context Protocol
          * @description One endpoint that speaks JSON-RPC 2.0, the transport the Model Context Protocol uses. An agent connects, sends `initialize`, then `tools/list` to see the tools, then `tools/call` to use one.
          *
-         *     The tools are `verify_email` (check one address) and `check_domain` (the mail setup of a domain - DNS only, no address). A verification goes through the same path as POST /api/verify: the same rate limit, the same credit allowance and the same accounting. An MCP call is not a cheaper way into the service.
+         *     The tools are verify_email (verify one email address), check_domain (check a domain's mail setup), get_usage (check the credit allowance), verify_emails (check a list of email addresses), get_batch_status (check the progress of a batch job), download_batch_results (read the results of a finished batch job), extract_emails (pull the email addresses out of text). A verification goes through the same path as POST /api/verify: the same rate limit, the same credit allowance and the same accounting. An MCP call is not a cheaper way into the service.
          *
          *     The API key goes in the `X-API-Key` header, or as `Authorization: Bearer <key>`. The catalogue is open: `initialize` and `tools/list` answer without a key, so a client can see the tools before it authenticates. A call does need one - without it the call is refused before anything is checked, so no allowance is spent.
          */
@@ -137,7 +137,7 @@ export interface paths {
         put?: never;
         /**
          * Verify one address without an API key
-         * @description The free demo path. No API key is needed. It is rate limited to 10 requests per minute, 100 requests per day and 15 different email domains per day, per IP address, and it never reports catch-all detection.
+         * @description The free demo path. No API key is needed. It is rate limited to 10 requests per minute, 50 requests per day and 15 different email domains per day, per IP address, and it never reports catch-all detection.
          *
          *     The address is not stored: it is replaced by a keyed one-way hash. The domain, the result, the IP address and the flags are kept for operational filtering.
          */
@@ -164,6 +164,28 @@ export interface paths {
          *     It finds the addresses and it does not check them. No mail server is contacted, so nothing in the answer says whether a mailbox exists. To check them, use POST /api/verify.
          */
         post: operations["demoExtractEmails"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/csp-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the browser would have blocked (the site asks, nothing is blocked)
+         * @description The site sends a Content-Security-Policy-Report-Only header, so a browser that breaks the policy reports it here. NOTHING IS BLOCKED YET: the enforced policy is still only frame-ancestors. This endpoint exists so the site can learn what a real policy would break before it enforces one.
+         *
+         *     It is not a way to send us something. What is kept: the page the report is about and the directive it broke. What is not kept: the script the browser refused, the line of code, anything about the visitor. The number of reports written a minute is limited, and the file they are written to stops growing at a size.
+         */
+        post: operations["reportCspViolation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -452,9 +474,11 @@ export interface paths {
         put?: never;
         /**
          * Upload a CSV of addresses
-         * @description Accepts a multipart upload with a CSV file. The job runs in the background and the results are emailed to the account that owns the API key.
+         * @description Accepts a multipart upload with a CSV file of at most 100,000 rows. The job runs in the background and the results are emailed to the account that owns the API key.
          *
          *     Each address in the file uses one credit of the monthly allowance, the same as a single check. A job that runs out of allowance stops where it is and is reported as partial - the rows it did check are still downloadable.
+         *
+         *     Every cell is read as one address, and it does not have to be ONLY an address. A cell that holds an address inside other text - a CRM note, a name with the address in it - is cleaned first, and the address inside it is the one that is checked. A cell with no address in it, or with more than one address in it, is skipped: it is not checked and it does not use a credit, and it is listed in the skipped-rows file with the line it was on and the reason. One cell is one check, so a cell is never split into two checks.
          *
          *     The results email always goes to the authenticated account. A recipient supplied by the client is ignored.
          *
@@ -501,6 +525,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/batch/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a short-lived download ticket
+         * @description Returns a ticket that stands in for the API key in a download link. The key itself never goes into a URL: a key in a URL ends up in the access log, in the browser history and in the Referer header of the next request. The ticket is signed by the server, is good for one job only and expires after five minutes. Use it as `?ticket=` on `/api/batch/download/{jobId}` and `/api/batch/skipped/{jobId}`. The key must be sent in the `X-API-Key` header - a ticket request is a request, not a link.
+         */
+        post: operations["createBatchDownloadTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/batch/skipped/{jobId}": {
         parameters: {
             query?: never;
@@ -510,7 +554,7 @@ export interface paths {
         };
         /**
          * Download the rows of a file that were skipped
-         * @description Returns a CSV file with every row of the uploaded file that could not be read as an address: the line number it had in the customer's own file, the row itself, and the reason it was skipped. These rows are not checked and not charged for. The file is written when the job is uploaded and never changes, so it can be downloaded while the job is still running. The key may also be given as a `key` query parameter.
+         * @description Returns a CSV file with every row of the uploaded file that could not be read as an address: the line number it had in the customer's own file, the row itself, and the reason it was skipped. These rows are not checked and not charged for. The file is written when the job is uploaded and never changes, so it can be downloaded while the job is still running. The key may also be given as a `key` query parameter. A browser should ask `/api/batch/ticket` for a ticket and use that instead, so the key does not end up in the URL.
          */
         get: operations["downloadBatchSkipped"];
         put?: never;
@@ -530,7 +574,7 @@ export interface paths {
         };
         /**
          * Download the results of a finished job
-         * @description Returns the results as a CSV file. The key may also be given as a `key` query parameter, which is what the emailed download link uses.
+         * @description Returns the results as a CSV file. The key may also be given as a `key` query parameter, which is what the emailed download link uses. A browser should ask `/api/batch/ticket` for a ticket and use that instead, so the key does not end up in the URL.
          */
         get: operations["downloadBatchResults"];
         put?: never;
@@ -552,6 +596,32 @@ export interface paths {
         put?: never;
         /** Cancel a running job */
         post: operations["cancelBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/batch/recheck/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-check the addresses that did not answer
+         * @description Starts a new job that checks ONLY the addresses of this job which did not get an answer. The addresses that already have an answer are not checked again and are not charged for again.
+         *
+         *     A check that did not answer is free, so a re-check of an address that still does not answer costs nothing. An address that answers this time costs one credit of the monthly allowance, exactly like any other check.
+         *
+         *     The results file of the re-check holds the WHOLE original list: the answers that were already found are carried into it and the answers this run produced take their place. The new job says which job it is the re-check of.
+         *
+         *     The lane refuses with 400 NOTHING_TO_RECHECK when every address of the job already has an answer, with 400 NO_RESULTS when the job's results are no longer on the server, and with 409 RECHECK_RUNNING when a re-check of this job is already running.
+         */
+        post: operations["recheckBatchJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -613,7 +683,7 @@ export interface paths {
         put?: never;
         /**
          * Create an account
-         * @description Creates the account and emails a six digit confirmation code to the address. The account cannot sign in and its API key is refused until that code is confirmed, so nobody can hold an account for an address they do not own. New accounts start on the free plan, which allows 50 verifications a day, up to 1,500 a month, and nothing carries over. Starter is a paid plan.
+         * @description Creates the account and emails a six digit confirmation code to the address. The account cannot sign in and its API key is refused until that code is confirmed, so nobody can hold an account for an address they do not own. New accounts start on the free plan, which allows 100 verifications a day, up to 1,500 a month, and nothing carries over. Starter is a paid plan. An address at a throwaway provider is refused with the code DISPOSABLE_EMAIL_NOT_ALLOWED, and nothing is created and no mail is sent.
          */
         post: operations["signup"];
         delete?: never;
@@ -653,9 +723,129 @@ export interface paths {
         put?: never;
         /**
          * Log in
-         * @description Returns the account, its API keys, a session token and the usage counters. The session token is what the dashboard sends as `X-Session-Token`. An account that has not confirmed its email address is refused with 403 and the code `EMAIL_NOT_VERIFIED`.
+         * @description Returns the account, its API keys, a session token and the usage counters. The session token is what the dashboard sends as `X-Session-Token`. An ADMIN account does not get a session here: the answer is `mfaRequired` with a challenge, and `/auth/mfa/verify` finishes the sign-in. An admin who has not set the second factor up yet gets `MFA_SETUP_REQUIRED` with a setup token and `403`. An account that has not confirmed its email address is refused with 403 and the code `EMAIL_NOT_VERIFIED`.
          */
         post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the two-factor setup for an admin account
+         * @description Makes a secret for the authenticator app and gives it back. The account is NOT turned on yet: the code from the phone has to come back to `/auth/mfa/enable` first. Admin accounts only. A signed-in admin can also call this with their password in the body - a session on its own is not enough, so a stolen session cannot replace the second factor.
+         */
+        post: operations["mfaSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn the two-factor authentication on
+         * @description The code from the phone has to agree with the secret that was made, and then the account is turned on and given its recovery codes. The recovery codes are shown ONCE and only their hashes are kept.
+         */
+        post: operations["mfaEnable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish the sign-in with the one-time code
+         * @description The second step of an admin sign-in. The challenge comes from `/auth/login` and is not a session: on its own it grants nothing. The code is either the one-time code from the phone or one of the recovery codes, and a recovery code is spent when it works.
+         */
+        post: operations["mfaVerify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn the two-factor authentication off
+         * @description Needs the account password AND a working code, so a stolen session on its own cannot turn the second factor off.
+         */
+        post: operations["mfaDisable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear the two-factor authentication of another admin
+         * @description The way out when a phone is lost. Admin accounts only, and the caller's own password is needed as well. The admin who is cleared has to set it up again when they next sign in.
+         */
+        post: operations["mfaReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the account's two-factor state is
+         * @description Whether the second factor is on, whether it has been set up, and how many recovery codes are left.
+         */
+        get: operations["mfaState"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -808,8 +998,34 @@ export interface paths {
         /**
          * Change the password
          * @description Changes the password of the signed-in account. The current password is required and the new password must be at least 8 characters. Takes the session token from POST /auth/login, not an API key.
+         *
+         *     Changing the password signs the account out everywhere else: every session token issued before the change stops working, on this device and on every other device. The device that made the change is given a fresh token in the answer, so the tab that made the change stays signed in.
          */
         post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out, and end the session on the server
+         * @description Ends the session on the server. Every session token of the account issued before this moment stops working - on this device and on every other device - so a copy of the token cannot be used afterwards.
+         *
+         *     The token goes in the X-Session-Token header or in the body as `token`. The answer is the same whether the token was known or not, so a caller cannot use this route to find out whether a token is good.
+         *
+         *     This is not an API key route: it takes the session token from POST /auth/login.
+         */
+        post: operations["logout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -826,7 +1042,7 @@ export interface paths {
         get?: never;
         /**
          * Ask for a new email address
-         * @description Starts a change of address. The current password is required. A 6 digit code is sent to the NEW address and the old address stays on the account until that code is confirmed with POST /auth/profile/confirm. Takes the session token from POST /auth/login, not an API key.
+         * @description Starts a change of address. The current password is required. A 6 digit code is sent to the NEW address and the old address stays on the account until that code is confirmed with POST /auth/profile/confirm. Takes the session token from POST /auth/login, not an API key. An address at a throwaway provider is refused with the code DISPOSABLE_EMAIL_NOT_ALLOWED, and no code is sent.
          */
         put: operations["startProfileUpdate"];
         post?: never;
@@ -896,6 +1112,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a purchase for the signed-in account
+         * @description Opens a checkout for one price, bound to the signed-in account, and answers with the URL of the checkout page.
+         *
+         *     The body names WHAT to buy, never how much: `{"plan": "pro"}` for a subscription plan, or `{"pack": true}` for a one-off pack of credits. The server picks the Paddle price from the plan, so a plan cannot be bought for less than it costs.
+         *
+         *     This endpoint moves no money by itself. The card is typed by a person on Paddle's page - CleanMail never sees a card number - and the plan changes only when Paddle sends a signed confirmation. A checkout that is never completed is not a payment.
+         *
+         *     A plan has to be an UPGRADE: an account already on Pro cannot buy Starter, and the billing portal is where a plan is changed. One account may start a limited number of checkouts an hour.
+         *
+         *     The answer names the way the checkout opened: `mode` is `server` when the server created the Paddle transaction and hands back the link to that transaction (the link carries the transaction's id, and it can sit on Paddle's checkout domain - which may be this site's own domain), and `client` when CleanMail answers with its own checkout page - which opens the same Paddle checkout in the browser. Either way the card is typed on Paddle's page.
+         *
+         *     Takes the session token from POST /auth/login, not an API key.
+         */
+        post: operations["createCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/checkout/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what a checkout code is for
+         * @description Answers what the code in a CleanMail checkout link stands for: the plan, the price the server chose, the account it belongs to, and the client-side token that opens Paddle's checkout.
+         *
+         *     The code is a bearer token: whoever holds the link can open the checkout it names, so the link is meant for the customer who asked for it. A code that does not exist, or one that has grown old, answers 404.
+         *
+         *     Needs no session: the customer opening the link may not be signed in.
+         */
+        get: operations["readCheckoutCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/billing/subscription": {
         parameters: {
             query?: never;
@@ -925,7 +1195,7 @@ export interface paths {
         };
         /**
          * The bought credits of the signed-in account, and the price of one pack
-         * @description A credit pack is a ONE-OFF purchase of extra credits, apart from any plan: it is not a subscription, it does not renew, and it does not change the plan of the account. The bought credits are in their own pile, they never expire, they are spent after the monthly allowance, and the daily limit of a plan (the free plan's fifty a day) applies to the monthly allowance only. Any account can buy a pack, the free plan included. Takes the session token from POST /auth/login, not an API key. The balance is read without renewing the account.
+         * @description A credit pack is a ONE-OFF purchase of extra credits, apart from any plan: it is not a subscription, it does not renew, and it does not change the plan of the account. The bought credits are in their own pile, they never expire, they are spent after the monthly allowance, and the daily limit of a plan (the free plan's 100 a day) applies to the monthly allowance only. Any account can buy a pack, the free plan included. Takes the session token from POST /auth/login, not an API key. The balance is read without renewing the account.
          */
         get: operations["getBillingTopup"];
         put?: never;
@@ -1016,7 +1286,7 @@ export interface components {
             }[];
             /** @description The SMTP response code, when one was received. */
             responseCode?: number | null;
-            /** @description True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or said it exists but is full (552), or the domain has no mail server at all. False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap'). */
+            /** @description True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or said it exists but is full (552). False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), when the domain has no mail server at all (nobody was asked, so the answer is about the domain), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap'). */
             existenceConfirmed?: boolean;
             /** @description The mail server that answered. */
             exchanger?: string | null;
@@ -1162,7 +1432,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Rate limited, or the monthly credit allowance is used up (the code CREDITS_EXHAUSTED; the free plan's fifty credits a day run out first, with the code DAILY_CAP_REACHED). */
+            /** @description Rate limited, or the monthly credit allowance is used up (the code CREDITS_EXHAUSTED; the free plan's 100 credits a day run out first, with the code DAILY_CAP_REACHED). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1675,7 +1945,7 @@ export interface operations {
                     "application/json": components["schemas"]["VerifyResult"];
                 };
             };
-            /** @description Rate limited - ten per minute, one hundred per day, or fifteen different email domains a day, per IP address. The domain limit answers with the code RATE_LIMIT_DOMAINS. */
+            /** @description Rate limited - 10 per minute, 50 per day, or 15 different email domains a day, per IP address. The domain limit answers with the code RATE_LIMIT_DOMAINS. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1776,6 +2046,50 @@ export interface operations {
             };
         };
     };
+    reportCspViolation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The report the browser sends, as the Content-Security-Policy-Report-Only format defines it. */
+                    "csp-report": {
+                        /** @description The directive the browser says was broken. */
+                        "violated-directive"?: string;
+                        /** @description The page it was on. Only the path is kept. */
+                        "document-uri"?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report was received. Nothing is blocked and nothing is answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description True when the report was taken and written down. False when it was dropped because the cap for the minute was reached - the report is not lost, it is simply not kept. */
+                        received?: boolean;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not a report. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getUsage: {
         parameters: {
             query?: never;
@@ -1803,6 +2117,10 @@ export interface operations {
                         creditsKnown?: boolean;
                         monthlyCredits?: number;
                         renewsAt?: string | null;
+                        /** @description The daily limit of the plan. The free plan has one; the paid plans do not, and then it is null - not known is not the same as zero. */
+                        dailyCap?: number | null;
+                        /** @description How much of today's daily limit has been used. */
+                        dailySpent?: number | null;
                     };
                 };
             };
@@ -2617,13 +2935,15 @@ export interface operations {
                         total?: number;
                         /** @description How many rows the file had, not counting a header row. */
                         rows?: number;
-                        /** @description How many rows could not be read as an address. They are not checked and they are not charged. */
+                        /** @description How many rows carried no address at all. They are not checked and they are not charged. */
                         unreadable?: number;
                         /** @description How many addresses appeared more than once. Each address is checked once. */
                         duplicates?: number;
                         /** @description True when the first line was a header row of column names and was skipped. */
                         headerSkipped?: boolean;
-                        /** @description How many rows of the file were skipped. The same number as `unreadable`: a skipped row is a row that was not an address. Each one is kept in the skipped-rows file. */
+                        /** @description How many cells held text around the address - a CRM note, a name with the address in it - and the address inside the cell was read out and checked. One cell is one check, so a cell is never split into two checks. */
+                        cleaned?: number;
+                        /** @description How many cells of the file were skipped: a cell with no address in it, or a cell holding more than one address. A skipped cell is not checked and not charged for. Each one is kept in the skipped-rows file with the line it was on and the reason. */
                         skipped?: number;
                         /** @description Where to download the skipped rows, or null when no row was skipped. */
                         skipped_url?: string | null;
@@ -2732,8 +3052,10 @@ export interface operations {
                         valid?: number;
                         invalid?: number;
                         queued?: number;
-                        /** @description How many rows of the uploaded file were not addresses. They were not checked and not charged for. */
+                        /** @description How many cells of the uploaded file were skipped: a cell with no address, or a cell holding more than one address. They were not checked and not charged for. */
                         skipped?: number;
+                        /** @description How many cells held text around the address and the address inside them was checked. */
+                        cleaned?: number;
                         /** @description Where to download the skipped rows, or null when no row was skipped. */
                         skipped_url?: string | null;
                         result_url?: string | null;
@@ -2847,6 +3169,111 @@ export interface operations {
                             skipped_url?: string | null;
                             result_url?: string | null;
                         }[];
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than the server accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createBatchDownloadTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The job the ticket is for. */
+                    jobId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The ticket, and the moment it stops working. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        ticket?: string;
+                        expiresAt?: number;
                     };
                 };
             };
@@ -3043,6 +3470,109 @@ export interface operations {
                 content: {
                     "application/json": {
                         success?: boolean;
+                        message?: string;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than the server accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recheckBatchJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The re-check was started. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        jobId?: string;
+                        recheckOf?: string;
+                        total?: number;
+                        carried?: number;
                         message?: string;
                     };
                 };
@@ -3354,7 +3884,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Bad request - the body is not valid JSON, the email or another field is missing or malformed, or a field is not the right type (the email and the password have to be text). */
+            /** @description Bad request - the body is not valid JSON, the email or another field is missing or malformed, a field is not the right type (the email and the password have to be text), or the address is at a throwaway provider (the code DISPOSABLE_EMAIL_NOT_ALLOWED, and no account is created and no mail is sent). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3530,6 +4060,635 @@ export interface operations {
                         };
                         apiKeys?: Record<string, never>[];
                         usage?: Record<string, never>;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than the server accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mfaSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    setupToken?: string;
+                    password?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The secret was made. The account is not on yet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        secret?: string;
+                        uri?: string;
+                        digits?: number;
+                        period?: number;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than the server accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mfaEnable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    setupToken?: string;
+                    code?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Two-factor authentication is on. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        recoveryCodes?: string[];
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than the server accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mfaVerify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge?: string;
+                    code?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        sessionToken?: string;
+                        user?: {
+                            id?: number;
+                            email?: string;
+                            plan?: string;
+                        };
+                        apiKeys?: Record<string, never>[];
+                        usage?: Record<string, never>;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than the server accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mfaDisable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password?: string;
+                    code?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Two-factor authentication is off. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        message?: string;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than the server accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mfaReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    userId?: number;
+                    password?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Two-factor authentication was cleared. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        message?: string;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden - the API key is invalid or blocked, the account has not verified its email address, the account itself has been blocked (the code ACCOUNT_BLOCKED, and the body carries the reason), or this client address is on the block list (the code BLOCKED_IP). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request body is larger than the server accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mfaState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        enrolled?: boolean;
+                        admin?: boolean;
+                        recoveryCodesLeft?: number;
                     };
                 };
             };
@@ -4128,7 +5287,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The password was changed. */
+            /** @description The password was changed. The other sessions were ended; sessionToken is the fresh token for this device. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4137,6 +5296,7 @@ export interface operations {
                     "application/json": {
                         success?: boolean;
                         message?: string;
+                        sessionToken?: string;
                     };
                 };
             };
@@ -4151,6 +5311,47 @@ export interface operations {
             };
             /** @description Unauthorized - the API key is missing. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session was ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success?: boolean;
+                        message?: string;
+                    };
+                };
+            };
+            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4191,7 +5392,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Bad request - the body is not valid JSON, or the email or another field is missing or malformed. */
+            /** @description Bad request - the new address is not a valid address, it is the address already on the account, or it is at a throwaway provider (the code DISPOSABLE_EMAIL_NOT_ALLOWED, and no code is sent). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4354,7 +5555,19 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Must be the word DELETE. Without it the request is refused, so a stray call cannot remove an account.
+                     * @enum {string}
+                     */
+                    confirm: "DELETE";
+                    /** @description The password of the signed-in account. It is required: an account cannot be deleted by a stolen session token alone. */
+                    currentPassword: string;
+                };
+            };
+        };
         responses: {
             /** @description The account was deleted. */
             200: {
@@ -4389,6 +5602,153 @@ export interface operations {
             };
             /** @description The verification failed. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The plan to buy.
+                     * @enum {string}
+                     */
+                    plan?: "starter" | "pro" | "business" | "enterprise";
+                    /** @description Ask for a one-off pack of credits instead of a plan. The pack does not change the plan and does not renew. */
+                    pack?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The checkout URL. Open it to finish the purchase. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The checkout page. Open it and enter the card details there. */
+                        url?: string;
+                        /**
+                         * @description `server` - the URL is Paddle's own checkout. `client` - the URL is CleanMail's checkout page, which opens Paddle's checkout in the browser.
+                         * @enum {string}
+                         */
+                        mode?: "server" | "client";
+                        /** @description How long the link stays good. Only the client-side link expires. */
+                        expiresInMinutes?: number | null;
+                        transactionId?: string | null;
+                        /** @enum {string} */
+                        kind?: "plan" | "pack";
+                        plan?: string | null;
+                        priceUsd?: number | null;
+                        message?: string;
+                    };
+                };
+            };
+            /** @description The request could not be turned into a checkout - the plan is not one we sell, the account is already on it, or it would be a downgrade. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthorized - the API key is missing. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited - the per-second limiter, or the credit allowance of the plan is used up. The free validator has its own limits and answers with the code RATE_LIMIT_DOMAINS when one IP address aims at too many different email domains. */
+            429: {
+                headers: {
+                    /** @description How many seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The verification failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The payment provider refused the request or did not answer, so no checkout could be opened. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Billing is not set up on this server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readCheckoutCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code from the checkout link. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the code is for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        plan?: string | null;
+                        /** @enum {string} */
+                        kind?: "plan" | "pack";
+                        /** @description The Paddle price the server chose. */
+                        priceId?: string;
+                        priceUsd?: number | null;
+                        email?: string;
+                        userId?: number;
+                        clientToken?: string;
+                        expiresAt?: string;
+                    };
+                };
+            };
+            /** @description There is no such checkout code, or it has expired. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

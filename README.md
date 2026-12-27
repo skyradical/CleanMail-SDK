@@ -13,9 +13,9 @@ mail exchangers and opens an SMTP connection to read the reply code.
 **It never sends an email to the mailbox.** It connects and listens.
 
 - MX lookup + SMTP handshake - no mail is delivered
-- Detects **76** disposable domains, **49** role prefixes, **50** free providers and **8** known spam traps
+- Detects **77** disposable domains, **49** role prefixes, **50** free providers and **8** known spam traps
 - Risk score from 0 to 100
-- **Free plan: 1,500 verifications a month** (50 a day, no rollover), no credit card. New accounts start on the free plan. Starter is $9 a month (9,000 a month). The allowance is a credit balance: it is granted once every 30 days, the paid plans roll what is left over (up to two months' worth), and only an answer that came costs a credit. **The key is emailed to the confirmed address**: the signup response carries a verification code, not a key, so a key is never mailed to an inbox that has not proved it owns the account.
+- **Free plan: 1,500 verifications a month** (100 a day, no rollover), no credit card. New accounts start on the free plan. Starter is $9 a month (9,000 a month). The allowance is a credit balance: it is granted once every 30 days, the paid plans roll what is left over (up to two months' worth), and only an answer that came costs a credit. **The key is emailed to the confirmed address**: the signup response carries a verification code, not a key, so a key is never mailed to an inbox that has not proved it owns the account.
 - A free browser validator, no signup: **[cleanmail.dev/email-validator.html](https://cleanmail.dev/email-validator.html)**
 
 ## Why this SDK
@@ -94,7 +94,7 @@ so a client that leans on it should read the refusal.
 // up to 500 addresses in one request
 const quick = await cleanmail.verifyBatch({ emails: ['a@example.com', 'b@example.com'] });
 
-// or a CSV of up to 5,000 rows as a background job
+// or a CSV of up to 100,000 rows as a background job
 const job = await cleanmail.uploadBatch(csvBytes, { filename: 'emails.csv' });
 const status = await cleanmail.getBatchStatus(job.jobId!);
 if (status.status === 'completed') {
@@ -187,6 +187,23 @@ await cleanmail.changePassword({ currentPassword: '...', newPassword: '...' });
 await cleanmail.getBillingSubscription();
 await cleanmail.getBillingPortal();       // the links to manage the subscription
 await cleanmail.deleteAccount();
+
+// A purchase is started, not finished: the answer is a checkout page to
+// open, and the card is typed by a human on that page.
+const checkout = await cleanmail.createCheckout({ plan: 'starter' });
+await cleanmail.readCheckoutCode(checkout.url!.split('/').pop()!);
+```
+
+### Two-factor authentication
+
+```ts
+await cleanmail.getMfaState();                  // enrolled? on? how many recovery codes left?
+const setup = await cleanmail.setupMfa({ setupToken: '...' });
+await cleanmail.enableMfa({ setupToken: '...', code: '123456' });  // the recovery codes come once
+await cleanmail.verifyMfa({ challenge: '...', code: '123456' });
+await cleanmail.disableMfa({ password: '...', code: '123456' });
+await cleanmail.resetMfa({ userId: 7, password: '...' });          // an ADMIN action
+await cleanmail.logout();                        // every session of the account ends
 ```
 
 ### Batch jobs
@@ -199,6 +216,15 @@ await cleanmail.downloadBatchResults(job.jobId);
 await cleanmail.cancelBatch(job.jobId);
 await cleanmail.deleteBatchJob(job.jobId);
 await cleanmail.deleteBatchJobs();
+
+// Check a finished job again: the answers it already has are carried
+// over, so only the rows that were never answered are checked, and
+// they are not charged for.
+await cleanmail.recheckBatchJob(job.jobId);
+
+// A short-lived ticket that lets a browser download the results without
+// carrying the API key in a link.
+await cleanmail.createBatchDownloadTicket({ jobId: job.jobId });
 ```
 
 A batch that could not finish every address ends as `partial`, with the
@@ -230,7 +256,7 @@ The API key is read from `--key`, then `CLEANMAIL_API_KEY`, then `~/.cleanmail/c
 | Enterprise | 600,000 | — |
 
 Rate limits are the aggregate across the four API workers. New accounts start on the
-**Free** plan - 1,500 credits a month, plus 50 a day from that allowance - and
+**Free** plan - 1,500 credits a month, plus 100 a day from that allowance - and
 Starter is a paid plan at $9 a month. Requesting a plan change is a
 one-liner with the API - see [the docs](https://cleanmail.dev/docs.html).
 

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.1.15 - 2026-12-27
+
+- **The OpenAPI snapshot is the live one again.** The copy in this
+  repository was months old in places: it still said the free plan allows
+  fifty checks a day (it allows 100), it still described the MCP endpoint
+  as offering two tools (it offers seven), and it was missing the
+  endpoints and the fields the service has since added. It is refreshed
+  from `https://cleanmail.dev/openapi.json` and committed, so the types
+  are generated from what the service actually does.
+
+- **The README's numbers were corrected.** 77 disposable domains, not 76.
+  A CSV upload takes 100,000 rows, not 5,000. The free plan allows 100
+  checks a day, not 50.
+
+- **The MCP server offers seven tools.** `verify_email`, `check_domain`,
+  `get_usage`, `verify_emails`, `get_batch_status`, `download_batch_results`
+  and `extract_emails`. The catalogue lives on the service
+  (`mcp-tools.json`); this package only carries the REST client and the
+  specification.
+
+- **Eleven methods were added.** The refreshed snapshot documents
+  twelve routes the client did not call; eleven of them are now
+  methods: `createCheckout`, `readCheckoutCode`, `getMfaState`,
+  `setupMfa`, `enableMfa`, `verifyMfa`, `disableMfa`, `resetMfa`,
+  `logout`, `recheckBatchJob` and `createBatchDownloadTicket`. The
+  twelfth is `POST /api/csp-report`, which is how a BROWSER reports a
+  broken Content-Security-Policy - a library has no violation to
+  report, so it stays out with a written reason.
+
+- **No existing method changed.**
+
 ## 0.1.14 - 2026-12-17
 
 - **The README now says what the service does.**

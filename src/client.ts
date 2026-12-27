@@ -583,4 +583,115 @@ export class CleanMailClient {
   async getBillingTopup(options?: RequestOptions): Promise<Ok<'getBillingTopup'>> {
     return this.#request({ method: 'GET', path: '/api/billing/topup', auth: 'session' }, options);
   }
+
+  /**
+   * Start a checkout for the signed-in account.
+   *
+   * The answer is a checkout page to open, not a payment: the card is
+   * typed by a human on that page, so an agent can start the purchase
+   * but cannot complete it.
+   */
+  async createCheckout(body: Body<'createCheckout'>, options?: RequestOptions): Promise<Ok<'createCheckout'>> {
+    return this.#request({ method: 'POST', path: '/api/billing/checkout', auth: 'session', json: body }, options);
+  }
+
+  /**
+   * Read what a checkout code is for, without buying anything.
+   *
+   * The code is the secret part of a checkout link. The answer says
+   * which plan or pack the link is for and what it costs.
+   */
+  async readCheckoutCode(code: string, options?: RequestOptions): Promise<Ok<'readCheckoutCode'>> {
+    return this.#request({ method: 'GET', path: `/api/billing/checkout/${encodeURIComponent(code)}`, auth: 'none' }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Two-factor authentication
+  // ---------------------------------------------------------------------
+
+  /**
+   * The two-factor state of the signed-in account: whether it is
+   * enrolled, whether it is on, and how many recovery codes are left.
+   */
+  async getMfaState(options?: RequestOptions): Promise<Ok<'mfaState'>> {
+    return this.#request({ method: 'GET', path: '/auth/mfa', auth: 'session' }, options);
+  }
+
+  /**
+   * Begin enrolling: the answer carries the secret to put in an
+   * authenticator app and the URI to type into it.
+   */
+  async setupMfa(body: Body<'mfaSetup'>, options?: RequestOptions): Promise<Ok<'mfaSetup'>> {
+    return this.#request({ method: 'POST', path: '/auth/mfa/setup', auth: 'none', json: body }, options);
+  }
+
+  /**
+   * Turn two-factor on for an account that has enrolled. The answer
+   * carries the recovery codes, and they are shown only this once.
+   */
+  async enableMfa(body: Body<'mfaEnable'>, options?: RequestOptions): Promise<Ok<'mfaEnable'>> {
+    return this.#request({ method: 'POST', path: '/auth/mfa/enable', auth: 'none', json: body }, options);
+  }
+
+  /**
+   * Answer a two-factor challenge: the code from the authenticator app
+   * and the challenge the sign-in returned.
+   */
+  async verifyMfa(body: Body<'mfaVerify'>, options?: RequestOptions): Promise<Ok<'mfaVerify'>> {
+    return this.#request({ method: 'POST', path: '/auth/mfa/verify', auth: 'none', json: body }, options);
+  }
+
+  /** Turn two-factor off for the signed-in account. */
+  async disableMfa(body: Body<'mfaDisable'>, options?: RequestOptions): Promise<Ok<'mfaDisable'>> {
+    return this.#request({ method: 'POST', path: '/auth/mfa/disable', auth: 'session', json: body }, options);
+  }
+
+  /**
+   * Reset two-factor for an account. This is an ADMIN action: the
+   * answer is refused unless the session belongs to an admin.
+   */
+  async resetMfa(body: Body<'mfaReset'>, options?: RequestOptions): Promise<Ok<'mfaReset'>> {
+    return this.#request({ method: 'POST', path: '/auth/mfa/reset', auth: 'session', json: body }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Sessions
+  // ---------------------------------------------------------------------
+
+  /**
+   * End the session: every session of this account is revoked.
+   *
+   * The route needs no key - a token that is not valid is simply
+   * refused, and the answer says so.
+   */
+  async logout(options?: RequestOptions): Promise<Ok<'logout'>> {
+    return this.#request({ method: 'POST', path: '/auth/logout', auth: 'none' }, options);
+  }
+
+  // ---------------------------------------------------------------------
+  // Batch jobs
+  // ---------------------------------------------------------------------
+
+  /**
+   * Check a finished batch job again, for free.
+   *
+   * The answers of the rows the job carried are carried over, so only
+   * the rows that were never answered are checked, and they are not
+   * charged for.
+   */
+  async recheckBatchJob(jobId: string, options?: RequestOptions): Promise<Ok<'recheckBatchJob'>> {
+    return this.#request({ method: 'POST', path: `/api/batch/recheck/${encodeURIComponent(jobId)}`, auth: 'apiKey' }, options);
+  }
+
+  /**
+   * Ask for a short-lived ticket that lets a browser download the
+   * results of a finished batch job without carrying the API key in a
+   * link.
+   */
+  async createBatchDownloadTicket(
+    body: Body<'createBatchDownloadTicket'>,
+    options?: RequestOptions,
+  ): Promise<Ok<'createBatchDownloadTicket'>> {
+    return this.#request({ method: 'POST', path: '/api/batch/ticket', auth: 'apiKey', json: body }, options);
+  }
 }
