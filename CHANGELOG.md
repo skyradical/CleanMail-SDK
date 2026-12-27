@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.16 - 2026-12-27
+
+- **A full mailbox is its own verdict.** A 552 - and a 5.2.x refusal
+  under any other code - used to be published as `accepted`, which says
+  the mail server TOOK the message, while the detail said the mailbox was
+  full. It is `mailbox_full` now: the mailbox exists
+  (`existenceConfirmed` is true), it cannot take mail right now
+  (`deliverable` is false), and the check is still an answer, so it is
+  still charged. The `reason` type carries the new value.
+
+- **Every reason now has one published meaning.** The OpenAPI snapshot
+  is refreshed from the live service, and the description of `reason` is
+  generated from the same vocabulary the service uses - so the meanings
+  in the documentation are the meanings in the code, and the README
+  carries the same table.
+
+- **`isRoleAccount` is on every plan.** It was hidden below Starter on
+  the full check and on the batch and published on the quick check and
+  on the demo, so the same field meant two different things depending on
+  the door the customer came through. It is a fact about the address, so
+  every plan and every endpoint publishes it.
+
+- **No existing method changed.**
+
 ## 0.1.15 - 2026-12-27
 
 - **The OpenAPI snapshot is the live one again.** The copy in this

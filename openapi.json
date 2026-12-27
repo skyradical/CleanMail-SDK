@@ -6813,7 +6813,7 @@
           },
           "deliverable": {
             "type": "boolean",
-            "description": "True when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - for those, reason is 'accepted' and existenceConfirmed is false."
+            "description": "True when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - for those, reason is 'accepted' and existenceConfirmed is false. False when the mail server did NOT take the message: the mailbox does not exist ('invalid'), the mailbox exists but is full ('mailbox_full'), or nobody answered ('busy', 'unknown')."
           },
           "reason": {
             "type": "string",
@@ -6824,6 +6824,7 @@
               "disposable",
               "error",
               "invalid",
+              "mailbox_full",
               "risky",
               "spam_trap",
               "unknown",
@@ -6836,12 +6837,13 @@
               "disposable",
               "error",
               "invalid",
+              "mailbox_full",
               "risky",
               "spam_trap",
               "unknown",
               "valid"
             ],
-            "description": "Why the answer is what it is. 'valid' and 'invalid' are facts about the mailbox. 'accepted' means the mail server took the recipient but would not tell us whether the mailbox exists - either the domain accepts every mailbox (catch-all) or the provider answers 250 for every recipient, which Yahoo and AOL do on purpose. 'disposable' means the domain is on the disposable-domain list, and 'spam_trap' means the address is a known probe - both are answers, so both are charged. 'blocked' means the domain is on the block list, so no mail server was contacted: nothing was checked and nothing is charged. 'risky' means the mailbox exists but the signals around it are poor. '551' and '553' are facts about the mailbox like '550' (it does not exist), and '552' means the mailbox exists but is full - it is answered 'accepted' with existenceConfirmed true. 'busy' means the mail server asked us to come back later (421/450/451/452) and nobody answered about the mailbox, or we were too busy to reach the mail server ourselves - ask again after retryAfterSeconds. 'unknown' means we got no answer at all, and 'error' means the check itself failed. A 'busy' or 'unknown' check is not charged: you only pay for answers."
+            "description": "Why the answer is what it is. 'accepted' - The mail server took the recipient but did not say whether the mailbox exists - a catch-all domain, or a provider that accepts every recipient on purpose. 'blocked' - An administrator blocked this address, this domain or this network. Nothing was asked about the mailbox. 'busy' - The mail server told us to come back later. Nobody answered about the mailbox, so this is not an answer and it is not charged. 'disposable' - The domain is a known throwaway provider. We never asked a mail server, so nothing about the mailbox was confirmed. 'error' - The check did not happen - the service failed. Nothing was asked about the mailbox. 'invalid' - The mail server said this mailbox does not exist. 'mailbox_full' - The mailbox EXISTS but cannot take mail right now - the server said the mailbox is full. 'risky' - The mailbox exists, but the signals around it are poor (a young domain, a role address, a free provider). 'spam_trap' - The address looks like a probe, and the mail server did not confirm a mailbox - so the mail would be thrown away. 'unknown' - We did not get an answer about the mailbox. Not an answer, so not charged. 'valid' - The mail server confirmed this mailbox exists and took the message for it. A 'busy' or 'unknown' check is not charged: you only pay for answers."
           },
           "details": {
             "type": [
@@ -6885,7 +6887,7 @@
           },
           "existenceConfirmed": {
             "type": "boolean",
-            "description": "True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or said it exists but is full (552). False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), when the domain has no mail server at all (nobody was asked, so the answer is about the domain), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap')."
+            "description": "True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or said it exists but is full ('mailbox_full'). False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), when the domain has no mail server at all (nobody was asked, so the answer is about the domain), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap')."
           },
           "exchanger": {
             "type": [
@@ -6907,7 +6909,7 @@
           },
           "isRoleAccount": {
             "type": "boolean",
-            "description": "The local part is a role address such as info@ or admin@. Starter plan and above."
+            "description": "The local part is a role address such as info@ or admin@. Published on every plan and on every endpoint - it is a fact about the address, not a premium feature."
           },
           "isFreeProvider": {
             "type": "boolean",

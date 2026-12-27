@@ -56,12 +56,40 @@ const cleanmail = new CleanMailClient({ apiKey: process.env.CLEANMAIL_API_KEY! }
 const result = await cleanmail.verifyEmail({ email: 'user@example.com' });
 
 console.log(result.deliverable);  // true | false
-console.log(result.reason);       // valid | invalid | accepted | risky | disposable | spam_trap | blocked | busy | unknown | error
+console.log(result.reason);       // valid | risky | accepted | mailbox_full | invalid | disposable | spam_trap | blocked | busy | unknown | error
 console.log(result.mxRecord);     // the mail exchanger, or null
 console.log(result.riskLevel);    // low | medium | high
 ```
 
 `deliverable` is true when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - Yahoo, AOL and (sometimes) Microsoft do this on purpose, so a stranger cannot learn which of their mailboxes are real. For those, the answer is `reason: 'accepted'` with `existenceConfirmed: false`: the provider took the recipient, and the mailbox was never confirmed. A local part that looks like a known probe address (`test@`, `spam@`, `bulk@`, ...) is reported as `reason: 'spam_trap'` with a risk score of 100, and the domain facts are still reported.
+
+### What the reasons mean
+
+`reason` is the verdict, and every value has one meaning:
+
+| reason | what it means | `deliverable` | charged |
+|---|---|---|---|
+| `valid` | the mail server confirmed the mailbox and took the message for it | true | yes |
+| `risky` | the mailbox exists, but the signals around it are poor | true | yes |
+| `accepted` | the server took the recipient but would not say whether the mailbox exists - a catch-all domain, or a provider that takes every address on purpose | true | yes |
+| `mailbox_full` | the mailbox EXISTS but cannot take mail right now (552, or a 5.2.x refusal) | false | yes |
+| `invalid` | the mail server said this mailbox does not exist | false | yes |
+| `disposable` | the domain is a known throwaway provider | false | yes |
+| `spam_trap` | the address looks like a probe, and the mail server did not confirm a mailbox | false | yes |
+| `busy` | the server said to come back later - nobody answered about the mailbox | false | no |
+| `unknown` | nobody answered about the mailbox | false | no |
+| `blocked` | an administrator blocked this address, this domain or this network | false | no |
+| `error` | the check did not happen | false | no |
+
+A check that did not answer is not charged, so `busy` and `unknown` cost
+nothing. `existenceConfirmed` says whether the answer settles that the
+mailbox exists - it is true for `mailbox_full`, which is the one people
+read wrongly most often: the mailbox is real, the server just would not
+take the mail.
+
+`isRoleAccount` - the address is `info@`, `support@`, `admin@` and the
+like - is published on every plan and on every endpoint. It is a fact
+about the address, not a premium feature.
 
 ### Finding addresses, and asking the service how it is
 
