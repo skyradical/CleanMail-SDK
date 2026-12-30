@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.17 - 2026-12-30
+
+- **Every answer now carries a sentence that is safe to quote.** The
+  fields were always right, but they were right in a way that is easy to
+  misread: `deliverable: true` beside `reason: 'accepted'` says the
+  server TOOK the recipient, which is not the same as saying the mailbox
+  exists. The new `answer` field is one sentence about that address,
+  written so it can be quoted word for word without claiming more than
+  the check established. A catch-all domain is never reported as a
+  mailbox that exists, a refusal says nothing was charged, and a
+  greylisted server says to come back later.
+
+- **The contract is machine-readable.** Every reason, every field and
+  the rules an assistant must follow are published at
+  `https://cleanmail.dev/.well-known/assistant-contract.json`, and the
+  OpenAPI description carries the same contract.
+
+- **No existing method changed.** `answer` is a new field on the
+  existing responses.
+
 ## 0.1.16 - 2026-12-27
 
 - **A full mailbox is its own verdict.** A 552 - and a 5.2.x refusal

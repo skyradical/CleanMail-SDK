@@ -59,7 +59,28 @@ console.log(result.deliverable);  // true | false
 console.log(result.reason);       // valid | risky | accepted | mailbox_full | invalid | disposable | spam_trap | blocked | busy | unknown | error
 console.log(result.mxRecord);     // the mail exchanger, or null
 console.log(result.riskLevel);    // low | medium | high
+console.log(result.answer);       // one honest sentence, safe to quote
 ```
+
+### The sentence you can quote
+
+Every answer carries an `answer` field: one sentence about that address,
+written so it can be quoted word for word without claiming more than the
+check established.
+
+```ts
+console.log(result.answer);
+// 'user@example.com exists: the mail server confirmed the mailbox and took the message.'
+```
+
+It is not a translation of the fields - it is the sentence a person
+should hear. An `accepted` answer says the server took the recipient
+without saying whether the mailbox is there, a `busy` answer says the
+server asked us to come back later and that nothing was charged, and a
+catch-all domain is never reported as a mailbox that exists. The full
+contract - every reason, every field and the rules an assistant must
+follow - is published at
+`https://cleanmail.dev/.well-known/assistant-contract.json`.
 
 `deliverable` is true when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - Yahoo, AOL and (sometimes) Microsoft do this on purpose, so a stranger cannot learn which of their mailboxes are real. For those, the answer is `reason: 'accepted'` with `existenceConfirmed: false`: the provider took the recipient, and the mailbox was never confirmed. A local part that looks like a known probe address (`test@`, `spam@`, `bulk@`, ...) is reported as `reason: 'spam_trap'` with a risk score of 100, and the domain facts are still reported.
 

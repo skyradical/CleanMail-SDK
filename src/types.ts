@@ -1258,6 +1258,8 @@ export interface components {
              * @description The address that was checked.
              */
             email: string;
+            /** @description One honest sentence about this address, written so it can be quoted word for word. It never claims more than the check established: it cannot call a catch-all mailbox real, it cannot turn a refusal into a verdict, and it cannot turn 'we did not determine it' into 'false'. The wording is built from the same vocabulary the service enforces, so it cannot drift from what the check did. */
+            answer?: string;
             /** @description True when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - for those, reason is 'accepted' and existenceConfirmed is false. False when the mail server did NOT take the message: the mailbox does not exist ('invalid'), the mailbox exists but is full ('mailbox_full'), or nobody answered ('busy', 'unknown'). */
             deliverable: boolean;
             /**
@@ -1339,6 +1341,10 @@ export interface components {
             error: string;
             /** @description A stable machine readable code, where the endpoint provides one. */
             code?: string;
+            /** @description What to do next, when the endpoint refuses the call. Each name is a place to go: 'get_a_key' is where an API key comes from, 'pricing' is the plan list, 'docs' is the reference, 'agent_setup' is the runbook for an AI assistant, 'status' says whether the service is up. An assistant that reads this does not have to guess where to send the user. */
+            actions?: {
+                [key: string]: string;
+            };
         };
     };
     responses: never;
@@ -1703,6 +1709,84 @@ export interface operations {
                         risky?: number;
                         disposable?: number;
                         webhookId?: string;
+                        summary?: {
+                            total?: number;
+                            deliverable?: number;
+                            invalid?: number;
+                            risky?: number;
+                            disposable?: number;
+                            catchall?: number;
+                            roleAccounts?: number;
+                        };
+                        /** @description One row per address that was checked. A row carries the same honest sentence the single check carries. */
+                        results?: {
+                            /**
+                             * Format: email
+                             * @description The address that was checked.
+                             */
+                            email: string;
+                            /** @description One honest sentence about this address, written so it can be quoted word for word. It never claims more than the check established: it cannot call a catch-all mailbox real, it cannot turn a refusal into a verdict, and it cannot turn 'we did not determine it' into 'false'. The wording is built from the same vocabulary the service enforces, so it cannot drift from what the check did. */
+                            answer?: string;
+                            /** @description True when the mail server accepted the recipient during the SMTP check. Some mail servers accept every recipient without confirming that the mailbox exists - for those, reason is 'accepted' and existenceConfirmed is false. False when the mail server did NOT take the message: the mailbox does not exist ('invalid'), the mailbox exists but is full ('mailbox_full'), or nobody answered ('busy', 'unknown'). */
+                            deliverable: boolean;
+                            /**
+                             * @description Why the answer is what it is. 'accepted' - The mail server took the recipient but did not say whether the mailbox exists - a catch-all domain, or a provider that accepts every recipient on purpose. 'blocked' - An administrator blocked this address, this domain or this network. Nothing was asked about the mailbox. 'busy' - The mail server told us to come back later. Nobody answered about the mailbox, so this is not an answer and it is not charged. 'disposable' - The domain is a known throwaway provider. We never asked a mail server, so nothing about the mailbox was confirmed. 'error' - The check did not happen - the service failed. Nothing was asked about the mailbox. 'invalid' - The mail server said this mailbox does not exist. 'mailbox_full' - The mailbox EXISTS but cannot take mail right now - the server said the mailbox is full. 'risky' - The mailbox exists, but the signals around it are poor (a young domain, a role address, a free provider). 'spam_trap' - The address looks like a probe, and the mail server did not confirm a mailbox - so the mail would be thrown away. 'unknown' - We did not get an answer about the mailbox. Not an answer, so not charged. 'valid' - The mail server confirmed this mailbox exists and took the message for it. A 'busy' or 'unknown' check is not charged: you only pay for answers.
+                             * @example accepted
+                             * @example blocked
+                             * @example busy
+                             * @example disposable
+                             * @example error
+                             * @example invalid
+                             * @example mailbox_full
+                             * @example risky
+                             * @example spam_trap
+                             * @example unknown
+                             * @example valid
+                             * @enum {string}
+                             */
+                            reason: "accepted" | "blocked" | "busy" | "disposable" | "error" | "invalid" | "mailbox_full" | "risky" | "spam_trap" | "unknown" | "valid";
+                            /** @description Human readable detail about the outcome. */
+                            details?: string | null;
+                            /** @description The MX host that was used. */
+                            mxRecord?: string | null;
+                            /** @description The SMTP response code, when one was received. */
+                            responseCode?: number | null;
+                            /** @description True when the answer settles whether the mailbox exists - the server said it exists, or said it does not, or said it exists but is full ('mailbox_full'). False when the server took the recipient without confirming anything (reason 'accepted'), when nobody answered (reason 'busy' or 'unknown'), when the domain has no mail server at all (nobody was asked, so the answer is about the domain), or when the answer is about the domain rather than the mailbox (reason 'disposable' or 'spam_trap'). */
+                            existenceConfirmed?: boolean;
+                            /** @description The mail server that answered. */
+                            exchanger?: string | null;
+                            /** @description How many seconds to wait before asking again. Only present when the reason is 'busy'. */
+                            retryAfterSeconds?: number | null;
+                            /** @description The domain is on the disposable-domain list. */
+                            isDisposable?: boolean;
+                            /** @description The local part is a role address such as info@ or admin@. Published on every plan and on every endpoint - it is a fact about the address, not a premium feature. */
+                            isRoleAccount?: boolean;
+                            /** @description The domain is a free mailbox provider such as Gmail or Yahoo. */
+                            isFreeProvider?: boolean;
+                            isSpamTrap?: boolean;
+                            /** @description The server greylisted the probe. Pro plan and above. */
+                            isGreylisted?: boolean;
+                            hasDMARC?: boolean;
+                            /**
+                             * @example none
+                             * @example quarantine
+                             * @example reject
+                             */
+                            dmarcPolicy?: string | null;
+                            hasSPF?: boolean;
+                            spfStrict?: boolean;
+                            riskScore?: number;
+                            /** @enum {string} */
+                            riskLevel: "low" | "medium" | "high";
+                            /** @description How likely is this address to receive mail? 95 when the mail server confirmed the mailbox, 50 when the server accepted the address but accepts everybody (a catch-all), 5 when the server said it does not exist, 0 when the check never happened. The boolean 'deliverable' cannot say what it does not know; this number can. */
+                            confidence?: number;
+                            /** @description Domain age in days, when it could be determined. */
+                            domainAge?: number | null;
+                            /** @description How long the check took, in milliseconds. */
+                            verificationTime?: number | null;
+                            /** @description The domain accepts mail for every address. True only when two independent random addresses were both accepted AND the mail server can tell a mailbox from a non-mailbox - a mail server that accepts every recipient (Yahoo, AOL, Exchange Online and others) proves nothing, so the field is absent for those domains. False when the mail server refused a mailbox at this domain - the probe was refused, or the address that was checked was refused; a refusal that is about us (access denied, blocked) does not settle it. Present only when the answer is known: absent when the domain was not probed (on /api/verify/quick, on the demo endpoint) and when the probe could not answer (a timeout or a refusal). */
+                            isCatchall?: boolean;
+                        }[];
                     };
                 };
             };
